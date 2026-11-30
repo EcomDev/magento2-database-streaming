@@ -19,7 +19,10 @@
     "suggest": {
         "ecomdev/magento2-test-essentials": "Fast mock-free ObjectManager and MySQL test helpers for Magento 2"
     },
-    "license": ["GPL-3.0-or-later", "proprietary"],
+    "license": [
+        "GPL-3.0-or-later",
+        "proprietary"
+    ],
     "authors": [
         {
             "name": "Ivan Chepurnyi",
