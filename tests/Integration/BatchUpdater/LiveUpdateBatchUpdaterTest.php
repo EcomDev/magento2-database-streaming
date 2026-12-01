@@ -58,11 +58,8 @@ class LiveUpdateBatchUpdaterTest extends TestCase
 
     protected function setUp(): void
     {
-        $container = self::$container;
-        $this->assertNotNull($container);
-
         $this->objectManager = ObjectManager::new()->withConfiguration(
-            DatabaseConfiguration::new(DatabaseContainerFactory::deploymentConfig($container)),
+            DatabaseConfiguration::new(DatabaseContainerFactory::deploymentConfig(self::$container)),
             StreamingConfiguration::new()
         );
         $this->database = DatabaseUtility::create($this->objectManager);

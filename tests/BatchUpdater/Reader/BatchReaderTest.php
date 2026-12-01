@@ -123,12 +123,14 @@ class BatchReaderTest extends TestCase
     public function fetchesRowsAndInvokesLifecycleHooksOnExhaustion(): void
     {
         $innerConnection = FakeConnection::new($this->objectManager)->onQuery(
-            static fn (): FakeQueryResult => FakeQueryResult::new()->withRows(
-                [
-                    ['entity_id' => 1, 'sku' => 'alpha'],
-                    ['entity_id' => 2, 'sku' => 'beta'],
-                ]
-            )
+            static fn (): FakeQueryResult => FakeQueryResult::new()
+                ->withHeader(['entity_id', 'sku'])
+                ->withRows(
+                    [
+                        [1, 'alpha'],
+                        [2, 'beta'],
+                    ]
+                )
         );
         $lifecycle = [];
         $readerConnection = $this->createReaderConnection($innerConnection, $lifecycle);
@@ -150,7 +152,9 @@ class BatchReaderTest extends TestCase
     public function returnsFalseOnAllFetchMethodsAfterResultIsExhausted(): void
     {
         $innerConnection = FakeConnection::new($this->objectManager)->onQuery(
-            static fn (): FakeQueryResult => FakeQueryResult::new()->withRows([['entity_id' => 1, 'sku' => 'alpha']])
+            static fn (): FakeQueryResult => FakeQueryResult::new()
+                ->withHeader(['entity_id', 'sku'])
+                ->withRows([[1, 'alpha']])
         );
         $readerConnection = $this->createReaderConnection($innerConnection);
         $result = $readerConnection->prepare('SELECT entity_id, sku FROM products')->executeQuery();
@@ -170,12 +174,14 @@ class BatchReaderTest extends TestCase
     public function fetchesColumnValuesAndInvokesLifecycleHooksOnExhaustion(): void
     {
         $innerConnection = FakeConnection::new($this->objectManager)->onQuery(
-            static fn (): FakeQueryResult => FakeQueryResult::new()->withRows(
-                [
-                    ['entity_id' => 1, 'sku' => 'alpha'],
-                    ['entity_id' => 2, 'sku' => 'beta'],
-                ]
-            )
+            static fn (): FakeQueryResult => FakeQueryResult::new()
+                ->withHeader(['entity_id', 'sku'])
+                ->withRows(
+                    [
+                        [1, 'alpha'],
+                        [2, 'beta'],
+                    ]
+                )
         );
         $lifecycle = [];
         $readerConnection = $this->createReaderConnection($innerConnection, $lifecycle);
@@ -216,7 +222,7 @@ class BatchReaderTest extends TestCase
     public function rejectsChangingPaddingWhileReaderQueryResultIsActive(): void
     {
         $innerConnection = FakeConnection::new($this->objectManager)->onQuery(
-            static fn (): FakeQueryResult => FakeQueryResult::new()->withRows([['entity_id' => 1]])
+            static fn (): FakeQueryResult => FakeQueryResult::new()->withHeader(['entity_id'])->withRows([[1]])
         );
         $readerConnection = $this->createReaderConnection($innerConnection);
         $statement = $readerConnection->prepare('SELECT entity_id FROM products WHERE entity_id IN (?, ?)');
@@ -231,7 +237,7 @@ class BatchReaderTest extends TestCase
     public function rejectsExecutingQueryWhileReaderQueryResultIsActive(): void
     {
         $innerConnection = FakeConnection::new($this->objectManager)->onQuery(
-            static fn (): FakeQueryResult => FakeQueryResult::new()->withRows([['entity_id' => 1]])
+            static fn (): FakeQueryResult => FakeQueryResult::new()->withHeader(['entity_id'])->withRows([[1]])
         );
         $readerConnection = $this->createReaderConnection($innerConnection);
         $statement = $readerConnection->prepare('SELECT entity_id FROM products');
@@ -246,7 +252,7 @@ class BatchReaderTest extends TestCase
     public function rejectsExecutingCommandWhileReaderQueryResultIsActive(): void
     {
         $innerConnection = FakeConnection::new($this->objectManager)->onQuery(
-            static fn (): FakeQueryResult => FakeQueryResult::new()->withRows([['entity_id' => 1]])
+            static fn (): FakeQueryResult => FakeQueryResult::new()->withHeader(['entity_id'])->withRows([[1]])
         );
         $readerConnection = $this->createReaderConnection($innerConnection);
         $statement = $readerConnection->prepare('SELECT entity_id FROM products');

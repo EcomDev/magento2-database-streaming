@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace EcomDev\DatabaseStreaming\Testing;
 
+use EcomDev\DatabaseStreaming\Exception\RowColumnMismatchException;
 use EcomDev\DatabaseStreaming\QueryResult;
 
 final class FakeQueryResult implements QueryResult
@@ -23,28 +24,40 @@ final class FakeQueryResult implements QueryResult
     public bool $closed = false;
 
     /**
-     * Initializes fake query result with associative rows
+     * Initializes fake query result with column header and positional rows
      *
-     * @param list<array<string, scalar|null>> $rows
+     * @param list<string> $header
+     * @param list<list<scalar|null>> $rows
      */
     private function __construct(
+        private readonly array $header,
         private readonly array $rows
     ) {
     }
 
     public static function new(): self
     {
-        return new self([]);
+        return new self([], []);
     }
 
     /**
-     * Returns a new fake query result populated with the given associative rows
+     * Returns a new fake query result configured with the given column names for fetchAssoc()
      *
-     * @param list<array<string, scalar|null>> $rows
+     * @param list<string> $header
+     */
+    public function withHeader(array $header): self
+    {
+        return new self($header, $this->rows);
+    }
+
+    /**
+     * Returns a new fake query result populated with the given positional rows
+     *
+     * @param list<list<scalar|null>> $rows
      */
     public function withRows(array $rows): self
     {
-        return new self([...$this->rows, ...$rows]);
+        return new self($this->header, [...$this->rows, ...$rows]);
     }
 
     /**
@@ -54,18 +67,6 @@ final class FakeQueryResult implements QueryResult
      */
     public function fetchRow(): array|false
     {
-        $row = $this->fetchAssoc();
-
-        return $row === false ? false : array_values($row);
-    }
-
-    /**
-     * Fetches next row as an associative array
-     *
-     * @return array<string, scalar|null>|false
-     */
-    public function fetchAssoc(): array|false
-    {
         if ($this->closed || !isset($this->rows[$this->index])) {
             $this->close();
 
@@ -73,6 +74,25 @@ final class FakeQueryResult implements QueryResult
         }
 
         return $this->rows[$this->index++];
+    }
+
+    /**
+     * Fetches next row as an associative array using the configured header
+     *
+     * @return array<string, scalar|null>|false
+     */
+    public function fetchAssoc(): array|false
+    {
+        $row = $this->fetchRow();
+        if ($row === false) {
+            return false;
+        }
+
+        if (count($this->header) !== count($row)) {
+            throw RowColumnMismatchException::mismatch(count($this->header), count($row));
+        }
+
+        return array_combine($this->header, $row);
     }
 
     public function fetch(int $column = 0): mixed

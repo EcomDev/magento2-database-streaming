@@ -58,7 +58,11 @@ class FakeConnectionTest extends TestCase
     {
         $connection = FakeConnection::new($this->objectManager)
             ->onCommand(static fn (): FakeCommandResult => FakeCommandResult::new()->withAffectedRows(3))
-            ->onQuery(static fn (): FakeQueryResult => FakeQueryResult::new()->withRows([['entity_id' => 1]]));
+            ->onQuery(
+                static fn (): FakeQueryResult => FakeQueryResult::new()
+                    ->withHeader(['entity_id'])
+                    ->withRows([[1]])
+            );
         $select = $connection->select()->from('products');
 
         $commandResult = $connection->prepare('DELETE FROM products')->executeCommand();

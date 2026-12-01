@@ -34,7 +34,7 @@ class QueryAggregateCursor implements AggregateCursor
      */
     private array|false|null $nextRow = null;
 
-    private readonly string $idColumn;
+    private readonly string $primaryKeyColumn;
 
     /**
      * Initializes query cursor over an ordered result set
@@ -45,7 +45,7 @@ class QueryAggregateCursor implements AggregateCursor
         private readonly QueryResult $result,
         private readonly AggregateQuery $query
     ) {
-        $this->idColumn = $this->query->primaryKeyColumn();
+        $this->primaryKeyColumn = $this->query->primaryKeyColumn();
     }
 
     /**
@@ -66,7 +66,7 @@ class QueryAggregateCursor implements AggregateCursor
         $targetId = $aggregate->primaryKey();
 
         while (is_array($this->nextRow)) {
-            $rowId = (int)$this->nextRow[$this->idColumn];
+            $rowId = (int)$this->nextRow[$this->primaryKeyColumn];
 
             if ($rowId < $targetId) {
                 $this->nextRow = $this->result->fetchAssoc();

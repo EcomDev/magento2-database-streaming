@@ -54,15 +54,12 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
 
     protected function setUp(): void
     {
-        $container = self::$container;
-        $this->assertNotNull($container);
-
         $declarativeXml = (string)file_get_contents(__DIR__ . '/../schema/declarative_schema.xml');
 
         $this->objectManager = ObjectManager::new()
             ->withObject(FileResolverInterface::class, new FileContentResolver([$declarativeXml]))
             ->withConfiguration(
-                DatabaseConfiguration::new(DatabaseContainerFactory::deploymentConfig($container)),
+                DatabaseConfiguration::new(DatabaseContainerFactory::deploymentConfig(self::$container)),
                 SchemaConfiguration::new()
             );
 

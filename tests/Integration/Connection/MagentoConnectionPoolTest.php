@@ -57,11 +57,8 @@ class MagentoConnectionPoolTest extends TestCase
 
     protected function setUp(): void
     {
-        $container = self::$container;
-        $this->assertNotNull($container);
-
-        $settings = $container->getConnectionSettings();
-        $deploymentConfig = DatabaseContainerFactory::deploymentConfig($container)
+        $settings = self::$container->getConnectionSettings();
+        $deploymentConfig = DatabaseContainerFactory::deploymentConfig(self::$container)
             ->withDatabaseConnection(
                 $settings->host,
                 $settings->user,

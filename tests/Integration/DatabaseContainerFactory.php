@@ -23,7 +23,7 @@ use EcomDev\TestContainers\MagentoData\DbContainerBuilder;
 
 final readonly class DatabaseContainerFactory
 {
-    public static function createWithSchema(string $schemaFile = __DIR__ . '/schema/db_schema.xml'): DbContainer
+    public static function createWithSchema(): DbContainer
     {
         $container = DbContainerBuilder::mysql()
             ->withMagentoVersion('2.4.9')
@@ -33,7 +33,7 @@ final readonly class DatabaseContainerFactory
             ObjectManager::new()->withConfiguration(
                 DatabaseConfiguration::new(self::deploymentConfig($container))
             )
-        )->applySchemaFile($schemaFile);
+        )->applySchemaFile(__DIR__ . '/schema/db_schema.xml');
 
         return $container;
     }

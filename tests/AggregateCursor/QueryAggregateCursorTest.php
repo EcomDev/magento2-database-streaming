@@ -38,19 +38,21 @@ class QueryAggregateCursorTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->result = FakeQueryResult::new()->withRows(
-            [
-                ['entity_id' => 1, 'value' => 11],
-                ['entity_id' => 2, 'value' => 21],
-                ['entity_id' => 2, 'value' => 22],
-                ['entity_id' => 3, 'value' => 31],
-                ['entity_id' => 3, 'value' => 32],
-                ['entity_id' => 3, 'value' => 33],
-                ['entity_id' => 6, 'value' => 61],
-                ['entity_id' => 6, 'value' => 62],
-                ['entity_id' => 9, 'value' => 91],
-            ]
-        );
+        $this->result = FakeQueryResult::new()
+            ->withHeader(['entity_id', 'value'])
+            ->withRows(
+                [
+                    [1, 11],
+                    [2, 21],
+                    [2, 22],
+                    [3, 31],
+                    [3, 32],
+                    [3, 33],
+                    [6, 61],
+                    [6, 62],
+                    [9, 91],
+                ]
+            );
 
         /**
          * Simple value query for testing cursor advancement
@@ -146,7 +148,7 @@ class QueryAggregateCursorTest extends TestCase
     #[Test]
     public function closesUnderlyingQueryResultOnDestruct(): void
     {
-        $result = FakeQueryResult::new()->withRows([['entity_id' => 1, 'value' => 11]]);
+        $result = FakeQueryResult::new()->withHeader(['entity_id', 'value'])->withRows([[1, 11]]);
         /**
          * Minimal query for destructor test
          *

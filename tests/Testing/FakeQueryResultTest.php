@@ -14,20 +14,23 @@ declare(strict_types=1);
 
 namespace EcomDev\DatabaseStreaming\Testing;
 
+use EcomDev\DatabaseStreaming\Exception\RowColumnMismatchException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 class FakeQueryResultTest extends TestCase
 {
     #[Test]
-    public function fetchesAssociativeRowsInOrderUntilExhausted(): void
+    public function fetchesAssociativeRowsUsingConfiguredHeaderUntilExhausted(): void
     {
-        $result = FakeQueryResult::new()->withRows(
-            [
-                ['entity_id' => 1, 'sku' => 'alpha'],
-                ['entity_id' => 2, 'sku' => 'beta'],
-            ]
-        );
+        $result = FakeQueryResult::new()
+            ->withHeader(['entity_id', 'sku'])
+            ->withRows(
+                [
+                    [1, 'alpha'],
+                    [2, 'beta'],
+                ]
+            );
 
         $first = $result->fetchAssoc();
         $second = $result->fetchAssoc();
@@ -40,9 +43,9 @@ class FakeQueryResultTest extends TestCase
     }
 
     #[Test]
-    public function fetchesPositionalRowsInOrderUntilExhausted(): void
+    public function fetchesPositionalRowsWithoutRequiringHeader(): void
     {
-        $result = FakeQueryResult::new()->withRows([['entity_id' => 1, 'sku' => 'alpha']]);
+        $result = FakeQueryResult::new()->withRows([[1, 'alpha']]);
 
         $first = $result->fetchRow();
         $afterEnd = $result->fetchRow();
@@ -54,7 +57,7 @@ class FakeQueryResultTest extends TestCase
     #[Test]
     public function fetchesRequestedColumnValueUntilExhausted(): void
     {
-        $result = FakeQueryResult::new()->withRows([['entity_id' => 1, 'sku' => 'alpha']]);
+        $result = FakeQueryResult::new()->withRows([[1, 'alpha']]);
 
         $value = $result->fetch(1);
         $afterEnd = $result->fetch(1);
@@ -66,12 +69,26 @@ class FakeQueryResultTest extends TestCase
     #[Test]
     public function stopsReturningRowsAfterClose(): void
     {
-        $result = FakeQueryResult::new()->withRows([['entity_id' => 1, 'sku' => 'alpha']]);
+        $result = FakeQueryResult::new()
+            ->withHeader(['entity_id', 'sku'])
+            ->withRows([[1, 'alpha']]);
 
         $result->close();
         $row = $result->fetchAssoc();
 
         $this->assertTrue($result->closed);
         $this->assertFalse($row);
+    }
+
+    #[Test]
+    public function rejectsFetchAssocWhenHeaderColumnCountDoesNotMatchRow(): void
+    {
+        $result = FakeQueryResult::new()
+            ->withHeader(['entity_id'])
+            ->withRows([[1, 'alpha']]);
+
+        $this->expectExceptionObject(RowColumnMismatchException::mismatch(1, 2));
+
+        $result->fetchAssoc();
     }
 }

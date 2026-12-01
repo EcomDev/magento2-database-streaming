@@ -43,7 +43,7 @@ class FakeStatementTest extends TestCase
     #[Test]
     public function recordsQueryExecutionWithConfiguredPadding(): void
     {
-        $expectedResult = FakeQueryResult::new()->withRows([['entity_id' => 1]]);
+        $expectedResult = FakeQueryResult::new()->withHeader(['entity_id'])->withRows([[1]]);
         $statement = FakeStatement::new(
             'SELECT * FROM test WHERE entity_id IN (?, ?)',
             static fn (): FakeCommandResult => FakeCommandResult::new(),
