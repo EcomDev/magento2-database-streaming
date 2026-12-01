@@ -18,11 +18,6 @@ use LogicException;
 
 class UnconfiguredBuilderException extends LogicException implements DatabaseStreamingException
 {
-    public static function missingBatchUpdaterTarget(): self
-    {
-        return new self('Batch updater table name and columns must be configured before building');
-    }
-
     public static function missingRangeTarget(): self
     {
         return new self('Range table name and primary key must be configured before building');

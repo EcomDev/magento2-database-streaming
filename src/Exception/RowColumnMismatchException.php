@@ -18,6 +18,13 @@ use InvalidArgumentException;
 
 class RowColumnMismatchException extends InvalidArgumentException implements DatabaseStreamingException
 {
+    public static function assertColumnCount(int $expectedCount, int $actualCount): void
+    {
+        if ($actualCount !== $expectedCount) {
+            throw self::mismatch($expectedCount, $actualCount);
+        }
+    }
+
     public static function mismatch(int $expectedCount, int $actualCount): self
     {
         return new self(

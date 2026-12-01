@@ -21,7 +21,6 @@ use EcomDev\DatabaseStreaming\BatchUpdater\LiveUpdateBatchUpdater;
 use EcomDev\DatabaseStreaming\BatchUpdater\TransactionalBatchUpdater;
 use EcomDev\DatabaseStreaming\Exception\EmptyIdentifierException;
 use EcomDev\DatabaseStreaming\Exception\InvalidBatchSizeException;
-use EcomDev\DatabaseStreaming\Exception\UnconfiguredBuilderException;
 use Magento\Framework\ObjectManagerInterface;
 
 /**
@@ -66,38 +65,25 @@ class BatchUpdaterBuilder
     }
 
     /**
-     * Returns a builder configured for a target table and its insert columns
-     *
-     * @param list<string> $columns
+     * Returns a builder configured for the target table
      */
-    public function forTable(string $tableName, array $columns): self
+    public function withTable(string $tableName): self
     {
-        if ($tableName === '') {
-            throw EmptyIdentifierException::emptyTableName();
-        }
-
-        if ($columns === []) {
-            throw EmptyIdentifierException::emptyColumnList();
-        }
-
         $builder = clone $this;
         $builder->tableName = $tableName;
-        $builder->columns = $columns;
 
         return $builder;
     }
 
     /**
-     * Returns a builder targeting a different table while preserving columns and options
+     * Returns a builder configured with the target table insert columns
+     *
+     * @param list<string> $columns
      */
-    public function withTable(string $tableName): self
+    public function withColumns(array $columns): self
     {
-        if ($tableName === '') {
-            throw EmptyIdentifierException::emptyTableName();
-        }
-
         $builder = clone $this;
-        $builder->tableName = $tableName;
+        $builder->columns = $columns;
 
         return $builder;
     }
@@ -107,10 +93,6 @@ class BatchUpdaterBuilder
      */
     public function withBatchSize(int $batchSize): self
     {
-        if ($batchSize < 1) {
-            throw InvalidBatchSizeException::mustBePositive($batchSize);
-        }
-
         $builder = clone $this;
         $builder->batchSize = $batchSize;
 
@@ -176,9 +158,9 @@ class BatchUpdaterBuilder
      */
     public function build(ConnectionPool $connectionPool): BatchUpdater
     {
-        if ($this->tableName === '' || $this->columns === []) {
-            throw UnconfiguredBuilderException::missingBatchUpdaterTarget();
-        }
+        EmptyIdentifierException::assertTableName($this->tableName);
+        EmptyIdentifierException::assertColumnList($this->columns);
+        InvalidBatchSizeException::assertPositive($this->batchSize);
 
         $connection = $connectionPool->acquire();
         $updater = $this->objectManager->create(

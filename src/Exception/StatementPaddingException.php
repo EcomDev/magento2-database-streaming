@@ -18,6 +18,29 @@ use InvalidArgumentException;
 
 class StatementPaddingException extends InvalidArgumentException implements DatabaseStreamingException
 {
+    /**
+     * Asserts that a padding parameter count is at least 1
+     *
+     * @phpstan-assert positive-int $parameterCount
+     */
+    public static function assertPositiveCount(int $parameterCount): void
+    {
+        if ($parameterCount < 1) {
+            throw self::nonPositiveCount($parameterCount);
+        }
+    }
+
+    public static function assertPadBounds(int $parameterCount, int $padToCount): void
+    {
+        if ($parameterCount === 0) {
+            throw self::emptyParameters();
+        }
+
+        if ($parameterCount > $padToCount) {
+            throw self::tooManyParameters($padToCount, $parameterCount);
+        }
+    }
+
     public static function nonPositiveCount(int $parameterCount): self
     {
         return new self(

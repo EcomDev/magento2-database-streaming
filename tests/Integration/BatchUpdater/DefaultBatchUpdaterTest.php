@@ -22,7 +22,6 @@ use EcomDev\DatabaseStreaming\Exception\ActiveReaderException;
 use EcomDev\DatabaseStreaming\Exception\EmptyIdentifierException;
 use EcomDev\DatabaseStreaming\Exception\InvalidBatchSizeException;
 use EcomDev\DatabaseStreaming\Exception\RowColumnMismatchException;
-use EcomDev\DatabaseStreaming\Exception\UnconfiguredBuilderException;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
 use EcomDev\DatabaseStreaming\QueryResult;
@@ -285,53 +284,46 @@ class DefaultBatchUpdaterTest extends TestCase
     }
 
     #[Test]
-    public function rejectsBuildingWithoutTableAndColumnsConfigured(): void
+    public function rejectsBuildingWithoutTableConfigured(): void
     {
-        $builder = $this->objectManager->create(BatchUpdaterBuilder::class);
+        $builder = $this->objectManager->create(BatchUpdaterBuilder::class)
+            ->withColumns(['entity_id']);
 
-        $this->expectExceptionObject(UnconfiguredBuilderException::missingBatchUpdaterTarget());
+        $this->expectExceptionObject(EmptyIdentifierException::emptyTableName());
 
         $builder->build($this->createPool());
     }
 
     #[Test]
-    public function rejectsEmptyTableNameOnForTable(): void
+    public function rejectsEmptyTableNameOnBuild(): void
     {
-        $builder = $this->objectManager->create(BatchUpdaterBuilder::class);
+        $builder = $this->createBaseBuilder()->withTable('');
 
         $this->expectExceptionObject(EmptyIdentifierException::emptyTableName());
 
-        $builder->forTable('', ['entity_id']);
+        $builder->build($this->createPool());
     }
 
     #[Test]
-    public function rejectsEmptyTableNameOnWithTable(): void
+    public function rejectsEmptyColumnsOnBuild(): void
     {
-        $builder = $this->createBaseBuilder();
-
-        $this->expectExceptionObject(EmptyIdentifierException::emptyTableName());
-
-        $builder->withTable('');
-    }
-
-    #[Test]
-    public function rejectsEmptyColumns(): void
-    {
-        $builder = $this->objectManager->create(BatchUpdaterBuilder::class);
+        $builder = $this->objectManager->create(BatchUpdaterBuilder::class)
+            ->withTable('ecomdev_data_streaming_price_index')
+            ->withColumns([]);
 
         $this->expectExceptionObject(EmptyIdentifierException::emptyColumnList());
 
-        $builder->forTable('ecomdev_data_streaming_price_index', []);
+        $builder->build($this->createPool());
     }
 
     #[Test]
-    public function rejectsNonPositiveBatchSize(): void
+    public function rejectsNonPositiveBatchSizeOnBuild(): void
     {
-        $builder = $this->createBaseBuilder();
+        $builder = $this->createBaseBuilder()->withBatchSize(0);
 
         $this->expectExceptionObject(InvalidBatchSizeException::mustBePositive(0));
 
-        $builder->withBatchSize(0);
+        $builder->build($this->createPool());
     }
 
     #[Test]
@@ -375,7 +367,8 @@ class DefaultBatchUpdaterTest extends TestCase
     private function createBaseBuilder(): BatchUpdaterBuilder
     {
         return $this->objectManager->create(BatchUpdaterBuilder::class)
-            ->forTable('ecomdev_data_streaming_price_index', ['entity_id', 'website_id', 'price', 'final_price'])
+            ->withTable('ecomdev_data_streaming_price_index')
+            ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])
             ->withOnDuplicateUpdate(['price', 'final_price']);
     }
 

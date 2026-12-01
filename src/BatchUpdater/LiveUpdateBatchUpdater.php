@@ -42,9 +42,7 @@ class LiveUpdateBatchUpdater implements BatchUpdater
         private readonly int $batchSize,
         private readonly array $entityIds
     ) {
-        if ($this->batchSize < 1) {
-            throw InvalidBatchSizeException::mustBePositive($this->batchSize);
-        }
+        InvalidBatchSizeException::assertPositive($this->batchSize);
     }
 
     public function tableName(): string

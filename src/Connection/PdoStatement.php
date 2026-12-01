@@ -39,9 +39,7 @@ class PdoStatement implements Statement
     {
         $this->activeResults->assertIdle();
 
-        if ($parameterCount < 1) {
-            throw StatementPaddingException::nonPositiveCount($parameterCount);
-        }
+        StatementPaddingException::assertPositiveCount($parameterCount);
 
         $this->padToCount = $parameterCount;
 
@@ -97,7 +95,7 @@ class PdoStatement implements Statement
         $parameterCount = count($parameters);
 
         if ($this->padToCount !== null) {
-            $this->validatePadding($parameterCount, $this->padToCount);
+            StatementPaddingException::assertPadBounds($parameterCount, $this->padToCount);
         }
 
         foreach ($parameters as $index => $value) {
@@ -109,17 +107,6 @@ class PdoStatement implements Statement
             for ($position = $parameterCount + 1; $position <= $this->padToCount; $position++) {
                 $this->bindTypedValue($position, $lastValue);
             }
-        }
-    }
-
-    private function validatePadding(int $parameterCount, int $padToCount): void
-    {
-        if ($parameterCount === 0) {
-            throw StatementPaddingException::emptyParameters();
-        }
-
-        if ($parameterCount > $padToCount) {
-            throw StatementPaddingException::tooManyParameters($padToCount, $parameterCount);
         }
     }
 

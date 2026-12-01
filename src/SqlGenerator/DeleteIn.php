@@ -28,9 +28,7 @@ class DeleteIn
      */
     public function generate(string $tableName, string $column, int $count): string
     {
-        if ($count < 1) {
-            throw InvalidPlaceholderCountException::forIn($count);
-        }
+        InvalidPlaceholderCountException::assertPositive($count);
 
         return sprintf(
             'DELETE FROM %s WHERE %s IN (%s)',

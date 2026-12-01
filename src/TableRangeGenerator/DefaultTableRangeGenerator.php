@@ -32,17 +32,9 @@ class DefaultTableRangeGenerator implements TableRangeGenerator
         private readonly ConnectionPool $connectionPool,
         private readonly IdentifierQuoter $identifierQuoter
     ) {
-        if ($this->tableName === '') {
-            throw EmptyIdentifierException::emptyTableName();
-        }
-
-        if ($this->primaryKey === '') {
-            throw EmptyIdentifierException::emptyPrimaryKey();
-        }
-
-        if ($this->batchSize < 1) {
-            throw InvalidBatchSizeException::mustBePositive($this->batchSize);
-        }
+        EmptyIdentifierException::assertTableName($this->tableName);
+        EmptyIdentifierException::assertPrimaryKey($this->primaryKey);
+        InvalidBatchSizeException::assertPositive($this->batchSize);
     }
 
     /**

@@ -88,9 +88,7 @@ final class FakeQueryResult implements QueryResult
             return false;
         }
 
-        if (count($this->header) !== count($row)) {
-            throw RowColumnMismatchException::mismatch(count($this->header), count($row));
-        }
+        RowColumnMismatchException::assertColumnCount(count($this->header), count($row));
 
         return array_combine($this->header, $row);
     }

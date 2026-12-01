@@ -18,6 +18,18 @@ use InvalidArgumentException;
 
 class InvalidBatchSizeException extends InvalidArgumentException implements DatabaseStreamingException
 {
+    /**
+     * Asserts that a batch size is at least 1
+     *
+     * @phpstan-assert positive-int $batchSize
+     */
+    public static function assertPositive(int $batchSize): void
+    {
+        if ($batchSize < 1) {
+            throw self::mustBePositive($batchSize);
+        }
+    }
+
     public static function mustBePositive(int $batchSize): self
     {
         return new self(

@@ -33,13 +33,8 @@ class InsertOnDuplicate
      */
     public function generate(string $tableName, array $columns, int $rowCount, array $onUpdate = []): string
     {
-        if ($columns === []) {
-            throw EmptyIdentifierException::emptyColumnList();
-        }
-
-        if ($rowCount < 1) {
-            throw InvalidBatchSizeException::mustBePositive($rowCount);
-        }
+        EmptyIdentifierException::assertColumnList($columns);
+        InvalidBatchSizeException::assertPositive($rowCount);
 
         $sqlOnUpdate = '';
 

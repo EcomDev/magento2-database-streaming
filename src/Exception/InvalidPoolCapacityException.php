@@ -18,6 +18,18 @@ use InvalidArgumentException;
 
 class InvalidPoolCapacityException extends InvalidArgumentException implements DatabaseStreamingException
 {
+    /**
+     * Asserts that max idle connections is non-negative
+     *
+     * @phpstan-assert non-negative-int $maxIdleConnections
+     */
+    public static function assertNonNegative(int $maxIdleConnections): void
+    {
+        if ($maxIdleConnections < 0) {
+            throw self::negativeMaxIdleConnections($maxIdleConnections);
+        }
+    }
+
     public static function negativeMaxIdleConnections(int $maxIdleConnections): self
     {
         return new self(

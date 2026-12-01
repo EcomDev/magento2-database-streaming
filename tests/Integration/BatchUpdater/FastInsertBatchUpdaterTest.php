@@ -149,7 +149,8 @@ class FastInsertBatchUpdaterTest extends TestCase
         );
         $pool = FakeConnectionPool::new($this->objectManager)->withConnections($connection);
         $updater = $this->objectManager->create(BatchUpdaterBuilder::class)
-            ->forTable('ecomdev_data_streaming_price_index', ['entity_id', 'website_id', 'price', 'final_price'])
+            ->withTable('ecomdev_data_streaming_price_index')
+            ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])
             ->withBatchSize(2)
             ->withFastInsert()
             ->build($pool);
@@ -173,7 +174,8 @@ class FastInsertBatchUpdaterTest extends TestCase
     private function createFastInsertBuilder(): BatchUpdaterBuilder
     {
         return $this->objectManager->create(BatchUpdaterBuilder::class)
-            ->forTable('ecomdev_data_streaming_price_index', ['entity_id', 'website_id', 'price', 'final_price'])
+            ->withTable('ecomdev_data_streaming_price_index')
+            ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])
             ->withBatchSize(2)
             ->withFastInsert();
     }

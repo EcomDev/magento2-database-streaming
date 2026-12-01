@@ -18,6 +18,56 @@ use InvalidArgumentException;
 
 class EmptyIdentifierException extends InvalidArgumentException implements DatabaseStreamingException
 {
+    /**
+     * Asserts that a table name is not empty
+     *
+     * @phpstan-assert non-empty-string $tableName
+     */
+    public static function assertTableName(string $tableName): void
+    {
+        if ($tableName === '') {
+            throw self::emptyTableName();
+        }
+    }
+
+    /**
+     * Asserts that a column list is not empty
+     *
+     * @param list<string> $columns
+     *
+     * @phpstan-assert non-empty-list<string> $columns
+     */
+    public static function assertColumnList(array $columns): void
+    {
+        if ($columns === []) {
+            throw self::emptyColumnList();
+        }
+    }
+
+    /**
+     * Asserts that a primary key column name is not empty
+     *
+     * @phpstan-assert non-empty-string $primaryKey
+     */
+    public static function assertPrimaryKey(string $primaryKey): void
+    {
+        if ($primaryKey === '') {
+            throw self::emptyPrimaryKey();
+        }
+    }
+
+    /**
+     * Asserts that an identifier is not empty
+     *
+     * @phpstan-assert non-empty-string $identifier
+     */
+    public static function assertIdentifier(string $identifier): void
+    {
+        if ($identifier === '') {
+            throw self::emptyIdentifier();
+        }
+    }
+
     public static function emptyTableName(): self
     {
         return new self('Table name cannot be empty');

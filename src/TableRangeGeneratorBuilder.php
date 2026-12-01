@@ -40,13 +40,8 @@ class TableRangeGeneratorBuilder
 
     public function forTable(string $tableName, string $primaryKey = 'entity_id'): self
     {
-        if ($tableName === '') {
-            throw EmptyIdentifierException::emptyTableName();
-        }
-
-        if ($primaryKey === '') {
-            throw EmptyIdentifierException::emptyPrimaryKey();
-        }
+        EmptyIdentifierException::assertTableName($tableName);
+        EmptyIdentifierException::assertPrimaryKey($primaryKey);
 
         $builder = clone $this;
         $builder->tableName = $tableName;
@@ -57,9 +52,7 @@ class TableRangeGeneratorBuilder
 
     public function withBatchSize(int $batchSize): self
     {
-        if ($batchSize < 1) {
-            throw InvalidBatchSizeException::mustBePositive($batchSize);
-        }
+        InvalidBatchSizeException::assertPositive($batchSize);
 
         $builder = clone $this;
         $builder->batchSize = $batchSize;

@@ -45,9 +45,7 @@ class MagentoConnectionPoolBuilder implements ConnectionPoolBuilder
 
     public function withMaxIdleConnections(int $maxIdleConnections): self
     {
-        if ($maxIdleConnections < 0) {
-            throw InvalidPoolCapacityException::negativeMaxIdleConnections($maxIdleConnections);
-        }
+        InvalidPoolCapacityException::assertNonNegative($maxIdleConnections);
 
         $builder = clone $this;
         $builder->maxIdleConnections = $maxIdleConnections;

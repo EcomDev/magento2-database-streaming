@@ -54,9 +54,7 @@ class MagentoConnection implements Connection
 
     public function selectIn(string $field, int $count): Select
     {
-        if ($count < 1) {
-            throw InvalidPlaceholderCountException::forIn($count);
-        }
+        InvalidPlaceholderCountException::assertPositive($count);
 
         $select = $this->select();
         $select->where(

@@ -240,7 +240,8 @@ class LiveUpdateBatchUpdaterTest extends TestCase
     private function createBaseBuilder(): BatchUpdaterBuilder
     {
         return $this->objectManager->create(BatchUpdaterBuilder::class)
-            ->forTable('ecomdev_data_streaming_price_index', ['entity_id', 'website_id', 'price', 'final_price'])
+            ->withTable('ecomdev_data_streaming_price_index')
+            ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])
             ->withBatchSize(2)
             ->withOnDuplicateUpdate(['price', 'final_price']);
     }

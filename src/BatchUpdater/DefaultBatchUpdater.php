@@ -63,13 +63,8 @@ class DefaultBatchUpdater implements BatchUpdater
         private readonly ConnectionPool $connectionPool,
         private readonly BatchReaderFactory $readerFactory
     ) {
-        if ($this->columns === []) {
-            throw EmptyIdentifierException::emptyColumnList();
-        }
-
-        if ($this->batchSize < 1) {
-            throw InvalidBatchSizeException::mustBePositive($this->batchSize);
-        }
+        EmptyIdentifierException::assertColumnList($this->columns);
+        InvalidBatchSizeException::assertPositive($this->batchSize);
 
         $this->columnCount = count($this->columns);
         $this->chunkParamCount = $this->batchSize * $this->columnCount;
@@ -92,10 +87,7 @@ class DefaultBatchUpdater implements BatchUpdater
     public function write(iterable $rows, bool $flush = true): void
     {
         foreach ($rows as $row) {
-            $rowColumnCount = count($row);
-            if ($rowColumnCount !== $this->columnCount) {
-                throw RowColumnMismatchException::mismatch($this->columnCount, $rowColumnCount);
-            }
+            RowColumnMismatchException::assertColumnCount($this->columnCount, count($row));
 
             array_push($this->parameters, ...$row);
 

@@ -43,9 +43,7 @@ class MagentoConnectionPool implements ConnectionPool
         private readonly string $resourceName = 'default',
         private readonly int $maxIdleConnections = 10
     ) {
-        if ($this->maxIdleConnections < 0) {
-            throw InvalidPoolCapacityException::negativeMaxIdleConnections($this->maxIdleConnections);
-        }
+        InvalidPoolCapacityException::assertNonNegative($this->maxIdleConnections);
     }
 
     public function acquire(): Connection

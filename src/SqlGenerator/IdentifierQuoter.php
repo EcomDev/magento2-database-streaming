@@ -35,9 +35,7 @@ class IdentifierQuoter
     private function quoteSegment(string $segment): string
     {
         $trimmed = trim($segment);
-        if ($trimmed === '') {
-            throw EmptyIdentifierException::emptyIdentifier();
-        }
+        EmptyIdentifierException::assertIdentifier($trimmed);
 
         return sprintf('`%s`', str_replace('`', '``', $trimmed));
     }

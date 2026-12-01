@@ -18,6 +18,18 @@ use InvalidArgumentException;
 
 class InvalidPlaceholderCountException extends InvalidArgumentException implements DatabaseStreamingException
 {
+    /**
+     * Asserts that an IN clause placeholder count is at least 1
+     *
+     * @phpstan-assert positive-int $count
+     */
+    public static function assertPositive(int $count): void
+    {
+        if ($count < 1) {
+            throw self::forIn($count);
+        }
+    }
+
     public static function forIn(int $count): self
     {
         return new self(
