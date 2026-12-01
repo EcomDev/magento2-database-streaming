@@ -18,6 +18,7 @@ use EcomDev\DatabaseStreaming\Connection;
 use EcomDev\DatabaseStreaming\ConnectionPool;
 use EcomDev\DatabaseStreaming\Exception\ConnectionReleasedException;
 use EcomDev\DatabaseStreaming\Exception\InvalidPlaceholderCountException;
+use EcomDev\DatabaseStreaming\SqlGenerator\IdentifierQuoter;
 use EcomDev\DatabaseStreaming\Statement;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\Pdo\Mysql;
@@ -39,6 +40,7 @@ class MagentoConnection implements Connection
         private readonly ConnectionPool $connectionPool,
         private readonly ResourceConnection $resourceConnection,
         private readonly PdoFactory $pdoFactory,
+        private readonly IdentifierQuoter $identifierQuoter,
         private readonly string $resourceName,
         private ?Mysql $adapter
     ) {
@@ -58,7 +60,11 @@ class MagentoConnection implements Connection
 
         $select = $this->select();
         $select->where(
-            sprintf('%s IN(%s)', $field, rtrim(str_repeat('?,', $count), ',')),
+            sprintf(
+                '%s IN(%s)',
+                $this->identifierQuoter->quoteIdentifier($field),
+                rtrim(str_repeat('?,', $count), ',')
+            ),
             type: Select::TYPE_CONDITION
         );
 
@@ -69,7 +75,7 @@ class MagentoConnection implements Connection
     {
         $select = $this->select();
         $select->where(
-            sprintf('%s BETWEEN ? AND ?', $field),
+            sprintf('%s BETWEEN ? AND ?', $this->identifierQuoter->quoteIdentifier($field)),
             type: Select::TYPE_CONDITION
         );
 
@@ -134,11 +140,6 @@ class MagentoConnection implements Connection
     public function isInTransaction(): bool
     {
         return $this->transactionLevel > 0;
-    }
-
-    public function quoteIdentifier(string $identifier): string
-    {
-        return $this->requireAdapter()->quoteIdentifier($identifier);
     }
 
     public function tableName(string $tableName): string

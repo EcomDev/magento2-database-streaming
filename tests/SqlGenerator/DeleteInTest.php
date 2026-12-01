@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace EcomDev\DatabaseStreaming\SqlGenerator;
 
+use EcomDev\DatabaseStreaming\Exception\EmptyIdentifierException;
 use EcomDev\DatabaseStreaming\Exception\InvalidPlaceholderCountException;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -24,7 +25,7 @@ class DeleteInTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->deleteIn = new DeleteIn();
+        $this->deleteIn = new DeleteIn(new IdentifierQuoter());
     }
 
     #[Test]
@@ -43,6 +44,23 @@ class DeleteInTest extends TestCase
             'DELETE FROM `catalog_product_index_price` WHERE `entity_id` IN (?,?,?,?)',
             $this->deleteIn->generate('catalog_product_index_price', 'entity_id', 4)
         );
+    }
+
+    #[Test]
+    public function quotesQualifiedIdentifiersAndEscapesBackticks(): void
+    {
+        $this->assertSame(
+            'DELETE FROM `catalog`.`product_index` WHERE `product_index`.`entity``id` IN (?,?)',
+            $this->deleteIn->generate('catalog.product_index', 'product_index.entity`id', 2)
+        );
+    }
+
+    #[Test]
+    public function rejectsEmptyTableName(): void
+    {
+        $this->expectExceptionObject(EmptyIdentifierException::emptyIdentifier());
+
+        $this->deleteIn->generate('', 'entity_id', 1);
     }
 
     #[Test]

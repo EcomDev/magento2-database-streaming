@@ -30,15 +30,13 @@ class FakeConnectionTest extends TestCase
     }
 
     #[Test]
-    public function prefixesTableNamesAndQuotesIdentifiers(): void
+    public function prefixesTableNames(): void
     {
         $connection = FakeConnection::new($this->objectManager)->withTablePrefix('pref_');
 
         $tableName = $connection->tableName('products');
-        $quoted = $connection->quoteIdentifier('entity`id');
 
         $this->assertSame('pref_products', $tableName);
-        $this->assertSame('`entity``id`', $quoted);
     }
 
     #[Test]
@@ -46,11 +44,11 @@ class FakeConnectionTest extends TestCase
     {
         $connection = FakeConnection::new($this->objectManager);
 
-        $selectInSql = (string)$connection->selectIn('entity_id', 3)->from('products')->assemble();
-        $selectRangeSql = (string)$connection->selectRange('entity_id')->from('products')->assemble();
+        $selectInSql = (string)$connection->selectIn('products.entity_id', 3)->from('products')->assemble();
+        $selectRangeSql = (string)$connection->selectRange('products.entity_id')->from('products')->assemble();
 
-        $this->assertStringContainsString('entity_id IN(?,?,?)', $selectInSql);
-        $this->assertStringContainsString('entity_id BETWEEN ? AND ?', $selectRangeSql);
+        $this->assertStringContainsString('`products`.`entity_id` IN(?,?,?)', $selectInSql);
+        $this->assertStringContainsString('`products`.`entity_id` BETWEEN ? AND ?', $selectRangeSql);
     }
 
     #[Test]

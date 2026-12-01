@@ -36,7 +36,5 @@ interface Connection
 
     public function isInTransaction(): bool;
 
-    public function quoteIdentifier(string $identifier): string;
-
     public function tableName(string $tableName): string;
 }

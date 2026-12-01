@@ -18,6 +18,11 @@ use EcomDev\DatabaseStreaming\Exception\InvalidPlaceholderCountException;
 
 class DeleteIn
 {
+    public function __construct(
+        private readonly IdentifierQuoter $identifierQuoter
+    ) {
+    }
+
     /**
      * Generates DELETE FROM ... WHERE column IN (?, ...) statement
      */
@@ -28,9 +33,9 @@ class DeleteIn
         }
 
         return sprintf(
-            'DELETE FROM `%s` WHERE `%s` IN (%s)',
-            $tableName,
-            $column,
+            'DELETE FROM %s WHERE %s IN (%s)',
+            $this->identifierQuoter->quoteIdentifier($tableName),
+            $this->identifierQuoter->quoteIdentifier($column),
             rtrim(str_repeat('?,', $count), ',')
         );
     }

@@ -26,6 +26,7 @@ use EcomDev\DatabaseStreaming\Exception\UnconfiguredBuilderException;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
 use EcomDev\DatabaseStreaming\QueryResult;
+use EcomDev\DatabaseStreaming\SqlGenerator\IdentifierQuoter;
 use EcomDev\DatabaseStreaming\SqlGenerator\InsertOnDuplicate;
 use EcomDev\Magento2TestEssentials\Database\TableDiff;
 use EcomDev\Magento2TestEssentials\DatabaseUtility;
@@ -345,7 +346,7 @@ class DefaultBatchUpdaterTest extends TestCase
             [],
             [],
             2,
-            new InsertOnDuplicate(),
+            new InsertOnDuplicate(new IdentifierQuoter()),
             $pool->acquire(),
             $pool,
             new BatchReaderFactory($this->objectManager)
@@ -364,7 +365,7 @@ class DefaultBatchUpdaterTest extends TestCase
             ['entity_id'],
             [],
             0,
-            new InsertOnDuplicate(),
+            new InsertOnDuplicate(new IdentifierQuoter()),
             $pool->acquire(),
             $pool,
             new BatchReaderFactory($this->objectManager)

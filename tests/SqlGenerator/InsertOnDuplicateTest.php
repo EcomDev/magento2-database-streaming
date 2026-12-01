@@ -25,7 +25,7 @@ class InsertOnDuplicateTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->insertOnDuplicate = new InsertOnDuplicate();
+        $this->insertOnDuplicate = new InsertOnDuplicate(new IdentifierQuoter());
     }
 
     #[Test]
@@ -44,6 +44,18 @@ class InsertOnDuplicateTest extends TestCase
         $this->assertSame(
             'INSERT INTO `catalog_product_entity` (`sku`,`type_id`)'
             . ' VALUES (?,?),(?,?),(?,?),(?,?) AS `new` ON DUPLICATE KEY UPDATE `type_id` = `new`.`type_id`',
+            $sql
+        );
+    }
+
+    #[Test]
+    public function quotesQualifiedTableAndEscapesEmbeddedBackticks(): void
+    {
+        $sql = $this->insertOnDuplicate->generate('catalog.product_entity', ['sku', 'type`id'], 1, ['type`id']);
+
+        $this->assertSame(
+            'INSERT INTO `catalog`.`product_entity` (`sku`,`type``id`)'
+            . ' VALUES (?,?) AS `new` ON DUPLICATE KEY UPDATE `type``id` = `new`.`type``id`',
             $sql
         );
     }

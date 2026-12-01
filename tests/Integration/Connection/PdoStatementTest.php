@@ -148,9 +148,9 @@ class PdoStatementTest extends TestCase
         );
         $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
         $statement = $connection->prepareSelect(
-            $connection->selectRange('entity_id')
-                ->from($connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
-                ->order('entity_id ASC')
+            $connection->selectRange('e.entity_id')
+                ->from(['e' => $connection->tableName('ecomdev_data_streaming_entity')], ['entity_id', 'sku'])
+                ->order('e.entity_id ASC')
         );
 
         $result = $statement->executeQuery([20, 30]);

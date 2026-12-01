@@ -19,6 +19,11 @@ use EcomDev\DatabaseStreaming\Exception\InvalidBatchSizeException;
 
 class InsertOnDuplicate
 {
+    public function __construct(
+        private readonly IdentifierQuoter $identifierQuoter
+    ) {
+    }
+
     /**
      * Generates INSERT ... ON DUPLICATE KEY UPDATE statement
      * It can be used in prepared statement generation
@@ -43,7 +48,13 @@ class InsertOnDuplicate
                 ' AS `new` ON DUPLICATE KEY UPDATE %s',
                 implode(
                     ',',
-                    array_map(static fn($column) => "`$column` = `new`.`$column`", $onUpdate)
+                    array_map(
+                        fn (string $column): string => sprintf(
+                            '%1$s = `new`.%1$s',
+                            $this->identifierQuoter->quoteIdentifier($column)
+                        ),
+                        $onUpdate
+                    )
                 )
             );
         }
@@ -54,17 +65,15 @@ class InsertOnDuplicate
             $rowCount
         );
 
-        $sql = sprintf(
-            'INSERT INTO `%s` (%s) VALUES %s%s',
-            $tableName,
-            implode(',', array_map(static fn($column) => "`$column`", $columns)),
+        return sprintf(
+            'INSERT INTO %s (%s) VALUES %s%s',
+            $this->identifierQuoter->quoteIdentifier($tableName),
+            implode(',', array_map($this->identifierQuoter->quoteIdentifier(...), $columns)),
             rtrim(
                 $rowLines,
                 ','
             ),
             $sqlOnUpdate
         );
-
-        return $sql;
     }
 }

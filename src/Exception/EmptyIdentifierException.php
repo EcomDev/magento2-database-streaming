@@ -32,4 +32,9 @@ class EmptyIdentifierException extends InvalidArgumentException implements Datab
     {
         return new self('Primary key column cannot be empty');
     }
+
+    public static function emptyIdentifier(): self
+    {
+        return new self('Identifier cannot be empty');
+    }
 }

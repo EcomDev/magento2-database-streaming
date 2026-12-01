@@ -24,6 +24,7 @@ use EcomDev\DatabaseStreaming\Exception\InvalidBatchSizeException;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
 use EcomDev\DatabaseStreaming\SqlGenerator\DeleteIn;
+use EcomDev\DatabaseStreaming\SqlGenerator\IdentifierQuoter;
 use EcomDev\DatabaseStreaming\SqlGenerator\InsertOnDuplicate;
 use EcomDev\Magento2TestEssentials\DatabaseUtility;
 use EcomDev\Magento2TestEssentials\ObjectManager;
@@ -199,12 +200,13 @@ class LiveUpdateBatchUpdaterTest extends TestCase
     {
         $pool = $this->createPool();
         $connection = $pool->acquire();
+        $quoter = new IdentifierQuoter();
         $defaultUpdater = new DefaultBatchUpdater(
             'ecomdev_data_streaming_price_index',
             ['entity_id'],
             [],
             2,
-            new InsertOnDuplicate(),
+            new InsertOnDuplicate($quoter),
             $connection,
             $pool,
             new BatchReaderFactory($this->objectManager)
@@ -212,7 +214,7 @@ class LiveUpdateBatchUpdaterTest extends TestCase
 
         $this->expectExceptionObject(InvalidBatchSizeException::mustBePositive(0));
 
-        new LiveUpdateBatchUpdater($defaultUpdater, $connection, new DeleteIn(), 'entity_id', 0, [1]);
+        new LiveUpdateBatchUpdater($defaultUpdater, $connection, new DeleteIn($quoter), 'entity_id', 0, [1]);
     }
 
     #[Test]

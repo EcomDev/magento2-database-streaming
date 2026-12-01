@@ -21,6 +21,7 @@ use EcomDev\DatabaseStreaming\Exception\InvalidBatchSizeException;
 use EcomDev\DatabaseStreaming\Exception\UnconfiguredBuilderException;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
+use EcomDev\DatabaseStreaming\SqlGenerator\IdentifierQuoter;
 use EcomDev\DatabaseStreaming\TableRangeGenerator\DefaultTableRangeGenerator;
 use EcomDev\DatabaseStreaming\TableRangeGeneratorBuilder;
 use EcomDev\Magento2TestEssentials\DatabaseUtility;
@@ -149,7 +150,7 @@ class DefaultTableRangeGeneratorTest extends TestCase
     {
         $this->expectExceptionObject(EmptyIdentifierException::emptyTableName());
 
-        new DefaultTableRangeGenerator('', 'entity_id', 5, $this->connectionPool);
+        new DefaultTableRangeGenerator('', 'entity_id', 5, $this->connectionPool, new IdentifierQuoter());
     }
 
     #[Test]
@@ -157,7 +158,13 @@ class DefaultTableRangeGeneratorTest extends TestCase
     {
         $this->expectExceptionObject(EmptyIdentifierException::emptyPrimaryKey());
 
-        new DefaultTableRangeGenerator('ecomdev_data_streaming_entity', '', 5, $this->connectionPool);
+        new DefaultTableRangeGenerator(
+            'ecomdev_data_streaming_entity',
+            '',
+            5,
+            $this->connectionPool,
+            new IdentifierQuoter()
+        );
     }
 
     #[Test]
@@ -165,6 +172,12 @@ class DefaultTableRangeGeneratorTest extends TestCase
     {
         $this->expectExceptionObject(InvalidBatchSizeException::mustBePositive(0));
 
-        new DefaultTableRangeGenerator('ecomdev_data_streaming_entity', 'entity_id', 0, $this->connectionPool);
+        new DefaultTableRangeGenerator(
+            'ecomdev_data_streaming_entity',
+            'entity_id',
+            0,
+            $this->connectionPool,
+            new IdentifierQuoter()
+        );
     }
 }

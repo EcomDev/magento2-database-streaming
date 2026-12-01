@@ -16,6 +16,7 @@ namespace EcomDev\DatabaseStreaming\Testing;
 
 use Closure;
 use EcomDev\DatabaseStreaming\Connection;
+use EcomDev\DatabaseStreaming\SqlGenerator\IdentifierQuoter;
 use EcomDev\DatabaseStreaming\Statement;
 use Magento\Framework\DB\Adapter\Pdo\Mysql;
 use Magento\Framework\DB\Select;
@@ -66,10 +67,13 @@ final class FakeConnection implements Connection
      */
     private ?Closure $beginHandler = null;
 
+    private readonly IdentifierQuoter $identifierQuoter;
+
     private function __construct(
         private readonly ObjectManagerInterface $objectManager,
         private string $tablePrefix = ''
     ) {
+        $this->identifierQuoter = new IdentifierQuoter();
         $this->commandHandler = static fn (): FakeCommandResult => FakeCommandResult::new()->withAffectedRows(1);
         $this->queryHandler = static fn (): FakeQueryResult => FakeQueryResult::new();
     }
@@ -169,7 +173,11 @@ final class FakeConnection implements Connection
     {
         $select = $this->select();
         $select->where(
-            sprintf('%s IN(%s)', $field, rtrim(str_repeat('?,', $count), ',')),
+            sprintf(
+                '%s IN(%s)',
+                $this->identifierQuoter->quoteIdentifier($field),
+                rtrim(str_repeat('?,', $count), ',')
+            ),
             type: Select::TYPE_CONDITION
         );
 
@@ -180,7 +188,7 @@ final class FakeConnection implements Connection
     {
         $select = $this->select();
         $select->where(
-            sprintf('%s BETWEEN ? AND ?', $field),
+            sprintf('%s BETWEEN ? AND ?', $this->identifierQuoter->quoteIdentifier($field)),
             type: Select::TYPE_CONDITION
         );
 
@@ -259,11 +267,6 @@ final class FakeConnection implements Connection
     public function isInTransaction(): bool
     {
         return $this->transactionLevel > 0;
-    }
-
-    public function quoteIdentifier(string $identifier): string
-    {
-        return sprintf('`%s`', str_replace('`', '``', $identifier));
     }
 
     public function tableName(string $tableName): string

@@ -86,11 +86,6 @@ class BatchReaderConnection implements Connection
         return $this->connection->isInTransaction();
     }
 
-    public function quoteIdentifier(string $identifier): string
-    {
-        return $this->connection->quoteIdentifier($identifier);
-    }
-
     public function tableName(string $tableName): string
     {
         return $this->connection->tableName($tableName);

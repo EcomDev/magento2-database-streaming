@@ -20,6 +20,9 @@ use EcomDev\DatabaseStreaming\Connection\MagentoConnectionFactory;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPoolBuilder;
 use EcomDev\DatabaseStreaming\Connection\PdoFactory;
 use EcomDev\DatabaseStreaming\ConnectionPoolBuilder;
+use EcomDev\DatabaseStreaming\SqlGenerator\DeleteIn;
+use EcomDev\DatabaseStreaming\SqlGenerator\IdentifierQuoter;
+use EcomDev\DatabaseStreaming\SqlGenerator\InsertOnDuplicate;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\Configuration;
 use EcomDev\Magento2TestEssentials\ObjectManager\SelectConfiguration;
@@ -51,6 +54,8 @@ final readonly class StreamingConfiguration implements Configuration
                 )
             )
             ->withAutowire(BatchReaderFactory::class)
-            ->withAutowire(AggregateCursorFactory::class);
+            ->withAutowire(AggregateCursorFactory::class)
+            ->withAutowire(DeleteIn::class)
+            ->withAutowire(InsertOnDuplicate::class);
     }
 }

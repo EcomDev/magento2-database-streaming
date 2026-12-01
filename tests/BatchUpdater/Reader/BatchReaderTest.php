@@ -47,17 +47,15 @@ class BatchReaderTest extends TestCase
     }
 
     #[Test]
-    public function delegatesTableNameAndIdentifierQuoting(): void
+    public function delegatesTableName(): void
     {
         $readerConnection = $this->createReaderConnection(
             FakeConnection::new($this->objectManager)->withTablePrefix('pref_')
         );
 
         $tableName = $readerConnection->tableName('products');
-        $quotedIdentifier = $readerConnection->quoteIdentifier('entity_id');
 
         $this->assertSame('pref_products', $tableName);
-        $this->assertSame('`entity_id`', $quotedIdentifier);
     }
 
     #[Test]
@@ -70,8 +68,8 @@ class BatchReaderTest extends TestCase
         $selectRangeSql = (string)$readerConnection->selectRange('entity_id')->from('products')->assemble();
 
         $this->assertStringContainsString('SELECT', $selectSql);
-        $this->assertStringContainsString('entity_id IN(?,?)', $selectInSql);
-        $this->assertStringContainsString('entity_id BETWEEN ? AND ?', $selectRangeSql);
+        $this->assertStringContainsString('`entity_id` IN(?,?)', $selectInSql);
+        $this->assertStringContainsString('`entity_id` BETWEEN ? AND ?', $selectRangeSql);
     }
 
     #[Test]

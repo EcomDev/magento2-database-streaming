@@ -17,6 +17,7 @@ namespace EcomDev\DatabaseStreaming\TableRangeGenerator;
 use EcomDev\DatabaseStreaming\ConnectionPool;
 use EcomDev\DatabaseStreaming\Exception\EmptyIdentifierException;
 use EcomDev\DatabaseStreaming\Exception\InvalidBatchSizeException;
+use EcomDev\DatabaseStreaming\SqlGenerator\IdentifierQuoter;
 use EcomDev\DatabaseStreaming\TableRangeGenerator;
 
 /**
@@ -28,7 +29,8 @@ class DefaultTableRangeGenerator implements TableRangeGenerator
         private readonly string $tableName,
         private readonly string $primaryKey,
         private readonly int $batchSize,
-        private readonly ConnectionPool $connectionPool
+        private readonly ConnectionPool $connectionPool,
+        private readonly IdentifierQuoter $identifierQuoter
     ) {
         if ($this->tableName === '') {
             throw EmptyIdentifierException::emptyTableName();
@@ -51,7 +53,7 @@ class DefaultTableRangeGenerator implements TableRangeGenerator
     public function ranges(): iterable
     {
         $connection = $this->connectionPool->acquire();
-        $quotedKey = $connection->quoteIdentifier($this->primaryKey);
+        $quotedKey = $this->identifierQuoter->quoteIdentifier($this->primaryKey);
         $select = $connection->select()
             ->from(
                 $connection->tableName($this->tableName),
