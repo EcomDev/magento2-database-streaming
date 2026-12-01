@@ -22,4 +22,9 @@ class UnconfiguredBuilderException extends LogicException implements DatabaseStr
     {
         return new self('Range table name and primary key must be configured before building');
     }
+
+    public static function missingConsoleOutput(): self
+    {
+        return new self('Console output must be configured before building a console progress reporter');
+    }
 }
