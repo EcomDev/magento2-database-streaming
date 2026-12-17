@@ -77,9 +77,7 @@ class MagentoConnectionPoolTest extends TestCase
 
     protected function tearDown(): void
     {
-        $result = $this->openResult;
         $this->openResult = null;
-        $result?->close();
 
         $connection = $this->activeConnection;
         $this->activeConnection = null;

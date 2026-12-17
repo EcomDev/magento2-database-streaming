@@ -120,11 +120,10 @@ class TransactionalBatchUpdaterTest extends TestCase
 
         $updater->write([[1, 1, '10.0000', '9.5000']], flush: false);
         $updater->flush();
-        $result = $updater->readerConnection()
+        $uncommittedRow = $updater->readerConnection()
             ->prepare('SELECT entity_id, final_price FROM ecomdev_data_streaming_price_index')
-            ->executeQuery();
-        $uncommittedRow = $result->fetchAssoc();
-        $result->close();
+            ->executeQuery()
+            ->fetchAssoc();
         $updater->finish();
 
         $this->assertSame(['entity_id' => 1, 'final_price' => '9.5000'], $uncommittedRow);

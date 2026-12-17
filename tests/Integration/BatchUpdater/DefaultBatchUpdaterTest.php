@@ -72,9 +72,7 @@ class DefaultBatchUpdaterTest extends TestCase
 
     protected function tearDown(): void
     {
-        $result = $this->openResult;
         $this->openResult = null;
-        $result?->close();
     }
 
     #[Test]
@@ -179,11 +177,10 @@ class DefaultBatchUpdaterTest extends TestCase
         $updater = $this->createBaseBuilder()->withBatchSize(2)->build($this->createPool());
         $updater->write([[1, 1, '15.0000', '12.0000']], flush: false);
 
-        $queryResult = $updater->readerConnection()
+        $row = $updater->readerConnection()
             ->prepare('SELECT entity_id, final_price FROM ecomdev_data_streaming_price_index')
-            ->executeQuery();
-        $row = $queryResult->fetchAssoc();
-        $queryResult->close();
+            ->executeQuery()
+            ->fetchAssoc();
 
         $this->assertSame(['entity_id' => 1, 'final_price' => '12.0000'], $row);
     }

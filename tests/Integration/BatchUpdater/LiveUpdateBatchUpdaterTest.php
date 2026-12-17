@@ -142,11 +142,10 @@ class LiveUpdateBatchUpdaterTest extends TestCase
         $updater = $this->createBaseBuilder()->withLiveUpdate([])->build($pool);
 
         $updater->flush();
-        $result = $updater->readerConnection()
+        $row = $updater->readerConnection()
             ->prepare('SELECT entity_id FROM ecomdev_data_streaming_price_index')
-            ->executeQuery();
-        $row = $result->fetchAssoc();
-        $result->close();
+            ->executeQuery()
+            ->fetchAssoc();
         $updater->finish();
 
         $this->assertSame(['entity_id' => 1], $row);
