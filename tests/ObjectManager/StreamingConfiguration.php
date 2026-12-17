@@ -14,7 +14,6 @@ declare(strict_types=1);
 
 namespace EcomDev\DatabaseStreaming\ObjectManager;
 
-use EcomDev\DatabaseStreaming\AggregateCursor\AggregateCursorFactory;
 use EcomDev\DatabaseStreaming\BatchUpdater\Reader\BatchReaderFactory;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionFactory;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPoolBuilder;
@@ -54,7 +53,6 @@ final readonly class StreamingConfiguration implements Configuration
                 )
             )
             ->withAutowire(BatchReaderFactory::class)
-            ->withAutowire(AggregateCursorFactory::class)
             ->withAutowire(DeleteIn::class)
             ->withAutowire(InsertOnDuplicate::class);
     }

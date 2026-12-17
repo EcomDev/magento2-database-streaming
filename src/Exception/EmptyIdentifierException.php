@@ -45,18 +45,6 @@ class EmptyIdentifierException extends InvalidArgumentException implements Datab
     }
 
     /**
-     * Asserts that a primary key column name is not empty
-     *
-     * @phpstan-assert non-empty-string $primaryKey
-     */
-    public static function assertPrimaryKey(string $primaryKey): void
-    {
-        if ($primaryKey === '') {
-            throw self::emptyPrimaryKey();
-        }
-    }
-
-    /**
      * Asserts that an identifier is not empty
      *
      * @phpstan-assert non-empty-string $identifier
@@ -76,11 +64,6 @@ class EmptyIdentifierException extends InvalidArgumentException implements Datab
     public static function emptyColumnList(): self
     {
         return new self('Column list cannot be empty');
-    }
-
-    public static function emptyPrimaryKey(): self
-    {
-        return new self('Primary key column cannot be empty');
     }
 
     public static function emptyIdentifier(): self
