@@ -18,7 +18,7 @@ use EcomDev\DatabaseStreaming\Exception\InvalidFilterValueException;
 use Magento\Framework\DB\Select;
 
 /**
- * Applies string, int, null, or non-empty list filter values onto a Magento Select using IdentifierQuoter
+ * Filter select builder
  */
 class SelectFilter
 {
@@ -28,7 +28,7 @@ class SelectFilter
     }
 
     /**
-     * Adds a WHERE clause mapping null to IS NULL, scalar or single-item array to =, and multi-item array to IN
+     * Applies filter based on value type
      *
      * @param list<int|string>|int|string|null $value
      */
@@ -37,22 +37,25 @@ class SelectFilter
         string $column,
         array|int|string|null $value
     ): Select {
-        $quotedColumn = $this->identifierQuoter->quoteIdentifier($column);
 
-        if ($value === null) {
-            return $select->where(sprintf('%s IS NULL', $quotedColumn), type: Select::TYPE_CONDITION);
-        }
-
-        if (is_array($value)) {
-            InvalidFilterValueException::assertNonEmpty($value);
-
-            if (count($value) === 1) {
-                return $select->where(sprintf('%s = ?', $quotedColumn), $value[0]);
-            }
-
-            return $select->where(sprintf('%s IN (?)', $quotedColumn), $value);
-        }
-
-        return $select->where(sprintf('%s = ?', $quotedColumn), $value);
+        $column = $this->identifierQuoter->quoteIdentifier($column);
+        $select = clone $select;
+        return match (gettype($value)) {
+            'NULL' => $select->where(
+                sprintf('%s IS NULL', $column)
+            ),
+            'array' => $select->where(
+                sprintf('%s IN (?)', $column),
+                $value,
+                InvalidFilterValueException::assertNonEmpty($value)
+                    && array_all($value, static fn(string|int $value) => is_int($value)) ? 'INT' : null
+            ),
+            'integer' => $select->where(
+                sprintf('%s = ?', $column),
+                $value,
+                'INT'
+            ),
+            default => $select->where(sprintf('%s = ?', $column), $value)
+        };
     }
 }

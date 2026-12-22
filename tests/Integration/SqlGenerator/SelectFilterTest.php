@@ -88,13 +88,26 @@ class SelectFilterTest extends TestCase
         yield 'string scalar' => ['type_id', 'simple', "WHERE (`type_id` = 'simple')"];
         yield 'integer scalar' => ['entity_id', 2, 'WHERE (`entity_id` = 2)'];
         yield 'qualified column with null' => ['e.sku', null, 'WHERE (`e`.`sku` IS NULL)'];
-        yield 'single string item array unwraps to equals' => ['type_id', ['simple'], "WHERE (`type_id` = 'simple')"];
-        yield 'single int item array unwraps to equals' => ['entity_id', [42], 'WHERE (`entity_id` = 42)'];
-        yield 'multi-item array uses IN' => [
+        yield 'single string item array uses IN' => ['type_id', ['simple'], "WHERE (`type_id` IN ('simple'))"];
+        yield 'single int item array uses IN' => ['entity_id', [42], 'WHERE (`entity_id` IN (42))'];
+        yield 'multi-item int array uses IN' => ['entity_id', [10, 20], 'WHERE (`entity_id` IN (10, 20))'];
+        yield 'multi-item string array uses IN' => [
             'e.type_id',
             ['simple', 'virtual'],
             "WHERE (`e`.`type_id` IN ('simple', 'virtual'))",
         ];
+    }
+
+    #[Test]
+    public function doesNotMutateOriginalSelect(): void
+    {
+        $select = $this->connection->select()->from('ecomdev_data_streaming_entity');
+        $originalSql = (string)$select->assemble();
+
+        $filtered = $this->selectFilter->apply($select, 'type_id', 'simple');
+
+        $this->assertSame($originalSql, (string)$select->assemble());
+        $this->assertStringContainsString("WHERE (`type_id` = 'simple')", (string)$filtered->assemble());
     }
 
     #[Test]

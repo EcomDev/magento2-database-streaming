@@ -27,11 +27,13 @@ class InvalidFilterValueException extends InvalidArgumentException implements Da
      *
      * @phpstan-assert non-empty-list<T> $values
      */
-    public static function assertNonEmpty(array $values): void
+    public static function assertNonEmpty(array $values): bool
     {
         if ($values === []) {
             throw self::emptyValues();
         }
+
+        return true;
     }
 
     public static function emptyValues(): self
