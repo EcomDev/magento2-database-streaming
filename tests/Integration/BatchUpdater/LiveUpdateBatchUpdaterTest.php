@@ -15,17 +15,14 @@ declare(strict_types=1);
 namespace EcomDev\DatabaseStreaming\Integration\BatchUpdater;
 
 use Closure;
-use EcomDev\DatabaseStreaming\BatchUpdater\DefaultBatchUpdater;
 use EcomDev\DatabaseStreaming\BatchUpdater\LiveUpdateBatchUpdater;
-use EcomDev\DatabaseStreaming\BatchUpdater\Reader\BatchReaderFactory;
 use EcomDev\DatabaseStreaming\BatchUpdaterBuilder;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPool;
 use EcomDev\DatabaseStreaming\Exception\InvalidBatchSizeException;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
-use EcomDev\DatabaseStreaming\SqlGenerator\DeleteIn;
-use EcomDev\DatabaseStreaming\SqlGenerator\IdentifierQuoter;
-use EcomDev\DatabaseStreaming\SqlGenerator\InsertOnDuplicate;
+use EcomDev\DatabaseStreaming\Testing\FakeBatchUpdater;
+use EcomDev\DatabaseStreaming\Testing\FakeConnection;
 use EcomDev\Magento2TestEssentials\DatabaseUtility;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\DatabaseConfiguration;
@@ -39,11 +36,22 @@ use PHPUnit\Framework\TestCase;
 #[Group('slow')]
 class LiveUpdateBatchUpdaterTest extends TestCase
 {
+    private const array INITIAL_ROWS = [
+        [1, 1, '10.0000', '10.0000'],
+        [2, 1, '20.0000', '20.0000'],
+        [3, 1, '30.0000', '30.0000'],
+        [4, 1, '40.0000', '40.0000'],
+    ];
+
     private static ?DbContainer $container = null;
 
     private ObjectManager $objectManager;
 
     private DatabaseUtility $database;
+
+    private MagentoConnectionPool $pool;
+
+    private BatchUpdaterBuilder $builder;
 
     private ?Closure $afterSuccess = null;
 
@@ -67,6 +75,18 @@ class LiveUpdateBatchUpdaterTest extends TestCase
         $this->objectManager->get(ResourceConnection::class)
             ->getConnection()
             ->truncateTable('ecomdev_data_streaming_price_index');
+        $this->database->populateTable(
+            'ecomdev_data_streaming_price_index',
+            ['entity_id', 'website_id', 'price', 'final_price'],
+            self::INITIAL_ROWS
+        );
+
+        $this->pool = $this->objectManager->create(MagentoConnectionPool::class);
+        $this->builder = $this->objectManager->create(BatchUpdaterBuilder::class)
+            ->withTable('ecomdev_data_streaming_price_index')
+            ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])
+            ->withBatchSize(2)
+            ->withOnDuplicateUpdate(['price', 'final_price']);
     }
 
     protected function tearDown(): void
@@ -81,25 +101,14 @@ class LiveUpdateBatchUpdaterTest extends TestCase
     #[Test]
     public function replacesExistingRowsViaLiveUpdateWithPaddedDeleteChunks(): void
     {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_price_index',
-            ['entity_id', 'website_id', 'price', 'final_price'],
-            [
-                [1, 1, '10.0000', '10.0000'],
-                [2, 1, '20.0000', '20.0000'],
-                [3, 1, '30.0000', '30.0000'],
-                [4, 1, '40.0000', '40.0000'],
-            ]
-        );
-        $pool = $this->createPool();
-        $updater = $this->createBaseBuilder()->withLiveUpdate([1, 2, 3])->build($pool);
+        $updater = $this->builder->withLiveUpdate([1, 2, 3])->build($this->pool);
 
         $updater->start();
         $updater->write([[1, 1, '15.0000', '14.0000']]);
         $updater->finish();
 
         $this->assertSame('ecomdev_data_streaming_price_index', $updater->tableName());
-        $this->assertSame(1, $pool->idleCount());
+        $this->assertSame(1, $this->pool->idleCount());
         $this->assertEquals(
             [
                 [1, 1, '15.0000', '14.0000'],
@@ -112,142 +121,91 @@ class LiveUpdateBatchUpdaterTest extends TestCase
     #[Test]
     public function deletesAndCommitsEvenWhenZeroRowsAreWritten(): void
     {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_price_index',
-            ['entity_id', 'website_id', 'price', 'final_price'],
-            [
-                [1, 1, '10.0000', '10.0000'],
-                [2, 1, '20.0000', '20.0000'],
-                [3, 1, '30.0000', '30.0000'],
-            ]
-        );
-        $pool = $this->createPool();
-        $updater = $this->createBaseBuilder()->withLiveUpdate([1, 2])->build($pool);
+        $updater = $this->builder->withLiveUpdate([1, 2])->build($this->pool);
 
         $updater->finish();
 
-        $this->assertSame(1, $pool->idleCount());
-        $this->assertEquals([[3, 1, '30.0000', '30.0000']], $this->priceIndexRows());
-    }
-
-    #[Test]
-    public function skipsDeletesForEmptyIdListAndDelegatesReaderAndFlush(): void
-    {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_price_index',
-            ['entity_id', 'website_id', 'price', 'final_price'],
-            [[1, 1, '10.0000', '10.0000']]
-        );
-        $pool = $this->createPool();
-        $updater = $this->createBaseBuilder()->withLiveUpdate([])->build($pool);
-
-        $updater->flush();
-        $row = $updater->readerConnection()
-            ->prepare('SELECT entity_id FROM ecomdev_data_streaming_price_index')
-            ->executeQuery()
-            ->fetchAssoc();
-        $updater->finish();
-
-        $this->assertSame(['entity_id' => 1], $row);
-        $this->assertSame(1, $pool->idleCount());
-        $this->assertEquals([[1, 1, '10.0000', '10.0000']], $this->priceIndexRows());
-    }
-
-    #[Test]
-    public function rollsBackDeletesAndInsertsOnAbort(): void
-    {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_price_index',
-            ['entity_id', 'website_id', 'price', 'final_price'],
-            [
-                [1, 1, '10.0000', '10.0000'],
-                [2, 1, '20.0000', '20.0000'],
-            ]
-        );
-        $pool = $this->createPool();
-        $updater = $this->createBaseBuilder()->withLiveUpdate([1, 2])->build($pool);
-
-        $updater->start();
-        $updater->write([[1, 1, '99.0000', '99.0000']], flush: false);
-        $updater->abort();
-
-        $this->assertSame(1, $pool->idleCount());
+        $this->assertSame(1, $this->pool->idleCount());
         $this->assertEquals(
             [
-                [1, 1, '10.0000', '10.0000'],
-                [2, 1, '20.0000', '20.0000'],
+                [3, 1, '30.0000', '30.0000'],
+                [4, 1, '40.0000', '40.0000'],
             ],
             $this->priceIndexRows()
         );
     }
 
     #[Test]
+    public function skipsDeletesForEmptyIdListAndDelegatesReaderAndFlush(): void
+    {
+        $updater = $this->builder->withLiveUpdate([])->build($this->pool);
+
+        $updater->flush();
+        $row = $updater->readerConnection()
+            ->prepare('SELECT entity_id FROM ecomdev_data_streaming_price_index ORDER BY entity_id ASC')
+            ->executeQuery()
+            ->fetchAssoc();
+        $updater->finish();
+
+        $this->assertSame(['entity_id' => 1], $row);
+        $this->assertSame(1, $this->pool->idleCount());
+        $this->assertEquals(self::INITIAL_ROWS, $this->priceIndexRows());
+    }
+
+    #[Test]
+    public function rollsBackDeletesAndInsertsOnAbort(): void
+    {
+        $updater = $this->builder->withLiveUpdate([1, 2])->build($this->pool);
+
+        $updater->start();
+        $updater->write([[1, 1, '99.0000', '99.0000']], flush: false);
+        $updater->abort();
+
+        $this->assertSame(1, $this->pool->idleCount());
+        $this->assertEquals(self::INITIAL_ROWS, $this->priceIndexRows());
+    }
+
+    #[Test]
     public function makesFinishAndAbortIdempotent(): void
     {
-        $pool = $this->createPool();
-        $updater = $this->createBaseBuilder()->withLiveUpdate([])->build($pool);
+        $updater = $this->builder->withLiveUpdate([])->build($this->pool);
 
         $updater->finish();
         $updater->finish();
         $updater->abort();
 
-        $this->assertSame(1, $pool->idleCount());
+        $this->assertSame(1, $this->pool->idleCount());
     }
 
     #[Test]
     public function rejectsNonPositiveBatchSizeDirectly(): void
     {
-        $pool = $this->createPool();
-        $connection = $pool->acquire();
-        $quoter = new IdentifierQuoter();
-        $defaultUpdater = new DefaultBatchUpdater(
-            'ecomdev_data_streaming_price_index',
-            ['entity_id'],
-            [],
-            2,
-            new InsertOnDuplicate($quoter),
-            $connection,
-            $pool,
-            new BatchReaderFactory($this->objectManager)
-        );
-
         $this->expectExceptionObject(InvalidBatchSizeException::mustBePositive(0));
 
-        new LiveUpdateBatchUpdater($defaultUpdater, $connection, new DeleteIn($quoter), 'entity_id', 0, [1]);
+        $this->objectManager->create(
+            LiveUpdateBatchUpdater::class,
+            [
+                'inner' => FakeBatchUpdater::new($this->objectManager),
+                'connection' => FakeConnection::new($this->objectManager),
+                'deleteColumn' => 'entity_id',
+                'batchSize' => 0,
+                'entityIds' => [1],
+            ]
+        );
     }
 
     #[Test]
     public function abortsTransactionAndReleasesConnectionWhenDeleteFails(): void
     {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_price_index',
-            ['entity_id', 'website_id', 'price', 'final_price'],
-            [[1, 1, '10.0000', '10.0000']]
-        );
-        $pool = $this->createPool();
-        $updater = $this->createBaseBuilder()->withLiveUpdate([1, 2], 'non_existent_column')->build($pool);
+        $updater = $this->builder->withLiveUpdate([1, 2], 'non_existent_column')->build($this->pool);
 
-        $this->afterSuccess = function () use ($pool): void {
-            $this->assertSame(1, $pool->idleCount());
-            $this->assertEquals([[1, 1, '10.0000', '10.0000']], $this->priceIndexRows());
+        $this->afterSuccess = function (): void {
+            $this->assertSame(1, $this->pool->idleCount());
+            $this->assertEquals(self::INITIAL_ROWS, $this->priceIndexRows());
         };
         $this->expectException(PDOException::class);
 
         $updater->start();
-    }
-
-    private function createBaseBuilder(): BatchUpdaterBuilder
-    {
-        return $this->objectManager->create(BatchUpdaterBuilder::class)
-            ->withTable('ecomdev_data_streaming_price_index')
-            ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])
-            ->withBatchSize(2)
-            ->withOnDuplicateUpdate(['price', 'final_price']);
-    }
-
-    private function createPool(): MagentoConnectionPool
-    {
-        return $this->objectManager->create(MagentoConnectionPool::class);
     }
 
     /**

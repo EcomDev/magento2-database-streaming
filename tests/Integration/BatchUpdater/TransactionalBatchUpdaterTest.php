@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace EcomDev\DatabaseStreaming\Integration\BatchUpdater;
 
+use EcomDev\DatabaseStreaming\BatchUpdater;
 use EcomDev\DatabaseStreaming\BatchUpdaterBuilder;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPool;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
@@ -32,9 +33,11 @@ class TransactionalBatchUpdaterTest extends TestCase
 {
     private static ?DbContainer $container = null;
 
-    private ObjectManager $objectManager;
-
     private DatabaseUtility $database;
+
+    private MagentoConnectionPool $pool;
+
+    private BatchUpdater $updater;
 
     public static function setUpBeforeClass(): void
     {
@@ -48,39 +51,43 @@ class TransactionalBatchUpdaterTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->objectManager = ObjectManager::new()->withConfiguration(
+        $objectManager = ObjectManager::new()->withConfiguration(
             DatabaseConfiguration::new(DatabaseContainerFactory::deploymentConfig(self::$container)),
             StreamingConfiguration::new()
         );
-        $this->database = DatabaseUtility::create($this->objectManager);
-        $this->objectManager->get(ResourceConnection::class)
+        $this->database = DatabaseUtility::create($objectManager);
+        $objectManager->get(ResourceConnection::class)
             ->getConnection()
             ->truncateTable('ecomdev_data_streaming_price_index');
+
+        $this->pool = $objectManager->create(MagentoConnectionPool::class);
+        $this->updater = $objectManager->create(BatchUpdaterBuilder::class)
+            ->withTable('ecomdev_data_streaming_price_index')
+            ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])
+            ->withBatchSize(2)
+            ->withOnDuplicateUpdate(['price', 'final_price'])
+            ->withTransaction()
+            ->build($this->pool);
     }
 
     #[Test]
     public function commitsWrittenRowsOnFinishAndReleasesConnectionIdempotently(): void
     {
-        $pool = $this->createPool();
-        $updater = $this->createTransactionalBuilder()->build($pool);
+        $this->updater->write([[1, 1, '10.0000', '9.5000']], flush: false);
+        $this->updater->finish();
+        $this->updater->finish();
 
-        $updater->write([[1, 1, '10.0000', '9.5000']], flush: false);
-        $updater->finish();
-        $updater->finish();
-
-        $this->assertSame('ecomdev_data_streaming_price_index', $updater->tableName());
-        $this->assertSame(1, $pool->idleCount());
+        $this->assertSame('ecomdev_data_streaming_price_index', $this->updater->tableName());
+        $this->assertSame(1, $this->pool->idleCount());
         $this->assertEquals([[1, 1, '10.0000', '9.5000']], $this->priceIndexRows());
     }
 
     #[Test]
     public function hidesUncommittedFlushedRowsFromOtherSessionsUntilFinish(): void
     {
-        $updater = $this->createTransactionalBuilder()->build($this->createPool());
-
-        $updater->write([[1, 1, '10.0000', '9.5000']]);
+        $this->updater->write([[1, 1, '10.0000', '9.5000']]);
         $visibleBeforeFinish = $this->priceIndexRows();
-        $updater->finish();
+        $this->updater->finish();
 
         $this->assertSame([], $visibleBeforeFinish);
         $this->assertEquals([[1, 1, '10.0000', '9.5000']], $this->priceIndexRows());
@@ -89,60 +96,37 @@ class TransactionalBatchUpdaterTest extends TestCase
     #[Test]
     public function rollsBackFlushedAndBufferedRowsOnAbortIdempotently(): void
     {
-        $pool = $this->createPool();
-        $updater = $this->createTransactionalBuilder()->build($pool);
+        $this->updater->write([[1, 1, '10.0000', '9.5000']]);
+        $this->updater->write([[2, 1, '20.0000', '19.5000']], flush: false);
+        $this->updater->abort();
+        $this->updater->abort();
 
-        $updater->write([[1, 1, '10.0000', '9.5000']]);
-        $updater->write([[2, 1, '20.0000', '19.5000']], flush: false);
-        $updater->abort();
-        $updater->abort();
-
-        $this->assertSame(1, $pool->idleCount());
+        $this->assertSame(1, $this->pool->idleCount());
         $this->assertSame([], $this->priceIndexRows());
     }
 
     #[Test]
     public function abortBeforeStartPerformsNoDatabaseWorkAndReleasesConnection(): void
     {
-        $pool = $this->createPool();
-        $updater = $this->createTransactionalBuilder()->build($pool);
+        $this->updater->abort();
 
-        $updater->abort();
-
-        $this->assertSame(1, $pool->idleCount());
+        $this->assertSame(1, $this->pool->idleCount());
         $this->assertSame([], $this->priceIndexRows());
     }
 
     #[Test]
     public function delegatesFlushAndReadsUncommittedRowsThroughReaderConnection(): void
     {
-        $updater = $this->createTransactionalBuilder()->build($this->createPool());
-
-        $updater->write([[1, 1, '10.0000', '9.5000']], flush: false);
-        $updater->flush();
-        $uncommittedRow = $updater->readerConnection()
+        $this->updater->write([[1, 1, '10.0000', '9.5000']], flush: false);
+        $this->updater->flush();
+        $uncommittedRow = $this->updater->readerConnection()
             ->prepare('SELECT entity_id, final_price FROM ecomdev_data_streaming_price_index')
             ->executeQuery()
             ->fetchAssoc();
-        $updater->finish();
+        $this->updater->finish();
 
         $this->assertSame(['entity_id' => 1, 'final_price' => '9.5000'], $uncommittedRow);
         $this->assertEquals([[1, 1, '10.0000', '9.5000']], $this->priceIndexRows());
-    }
-
-    private function createTransactionalBuilder(): BatchUpdaterBuilder
-    {
-        return $this->objectManager->create(BatchUpdaterBuilder::class)
-            ->withTable('ecomdev_data_streaming_price_index')
-            ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])
-            ->withBatchSize(2)
-            ->withOnDuplicateUpdate(['price', 'final_price'])
-            ->withTransaction();
-    }
-
-    private function createPool(): MagentoConnectionPool
-    {
-        return $this->objectManager->create(MagentoConnectionPool::class);
     }
 
     /**

@@ -94,10 +94,8 @@ class MagentoConnectionPoolTest extends TestCase
 
         $first = $pool->acquire();
         $second = $pool->acquire();
-        $firstId = (int)$first->prepare('SELECT CONNECTION_ID()')->executeQuery()->fetch();
-        $secondId = (int)$second->prepare('SELECT CONNECTION_ID()')->executeQuery()->fetch();
 
-        $this->assertNotSame($firstId, $secondId);
+        $this->assertNotSame($this->connectionId($first), $this->connectionId($second));
     }
 
     #[Test]
@@ -105,13 +103,12 @@ class MagentoConnectionPoolTest extends TestCase
     {
         $pool = $this->createPool(maxIdleConnections: 1);
         $first = $pool->acquire();
-        $firstId = (int)$first->prepare('SELECT CONNECTION_ID()')->executeQuery()->fetch();
+        $firstId = $this->connectionId($first);
         unset($first);
 
         $reused = $pool->acquire();
-        $reusedId = (int)$reused->prepare('SELECT CONNECTION_ID()')->executeQuery()->fetch();
 
-        $this->assertSame($firstId, $reusedId);
+        $this->assertSame($firstId, $this->connectionId($reused));
         $this->assertSame(0, $pool->idleCount());
     }
 
@@ -134,8 +131,8 @@ class MagentoConnectionPoolTest extends TestCase
         $salesPool = $this->createPool(resourceName: 'sales', maxIdleConnections: 2);
         $defaultConnection = $defaultPool->acquire();
         $salesConnection = $salesPool->acquire();
-        $defaultId = (int)$defaultConnection->prepare('SELECT CONNECTION_ID()')->executeQuery()->fetch();
-        $salesId = (int)$salesConnection->prepare('SELECT CONNECTION_ID()')->executeQuery()->fetch();
+        $defaultId = $this->connectionId($defaultConnection);
+        $salesId = $this->connectionId($salesConnection);
 
         unset($defaultConnection, $salesConnection);
 
@@ -275,13 +272,17 @@ class MagentoConnectionPoolTest extends TestCase
             ->withMaxIdleConnections(1)
             ->build();
         $first = $pool->acquire();
-        $firstId = (int)$first->prepare('SELECT CONNECTION_ID()')->executeQuery()->fetch();
+        $firstId = $this->connectionId($first);
         unset($first);
 
         $reused = $pool->acquire();
-        $reusedId = (int)$reused->prepare('SELECT CONNECTION_ID()')->executeQuery()->fetch();
 
-        $this->assertSame($firstId, $reusedId);
+        $this->assertSame($firstId, $this->connectionId($reused));
+    }
+
+    private function connectionId(Connection $connection): int
+    {
+        return (int)$connection->prepare('SELECT CONNECTION_ID()')->executeQuery()->fetch();
     }
 
     private function createPool(string $resourceName = 'default', int $maxIdleConnections = 10): MagentoConnectionPool

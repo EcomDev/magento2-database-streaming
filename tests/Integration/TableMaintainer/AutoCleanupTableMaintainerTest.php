@@ -30,9 +30,9 @@ class AutoCleanupTableMaintainerTest extends TestCase
 {
     private static ?DbContainer $container = null;
 
-    private ObjectManager $objectManager;
-
     private DatabaseUtility $database;
+
+    private TableMaintainerBuilder $builder;
 
     public static function setUpBeforeClass(): void
     {
@@ -46,16 +46,17 @@ class AutoCleanupTableMaintainerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->objectManager = ObjectManager::new()->withConfiguration(
+        $objectManager = ObjectManager::new()->withConfiguration(
             DatabaseConfiguration::new(DatabaseContainerFactory::deploymentConfig(self::$container))
         );
-        $this->database = DatabaseUtility::create($this->objectManager);
+        $this->database = DatabaseUtility::create($objectManager);
+        $this->builder = $objectManager->create(TableMaintainerBuilder::class);
     }
 
     #[Test]
     public function builderEnablesAutoCleanupByDefault(): void
     {
-        $maintainer = $this->objectManager->create(TableMaintainerBuilder::class)->build();
+        $maintainer = $this->builder->build();
 
         $this->assertInstanceOf(AutoCleanupTableMaintainer::class, $maintainer);
     }
@@ -63,10 +64,7 @@ class AutoCleanupTableMaintainerTest extends TestCase
     #[Test]
     public function dropsUnswappedTablesOnExplicitCleanup(): void
     {
-        $maintainer = $this->objectManager->create(TableMaintainerBuilder::class)
-            ->withoutAutoCleanup()
-            ->withAutoCleanup()
-            ->build();
+        $maintainer = $this->builder->withoutAutoCleanup()->withAutoCleanup()->build();
         $abandoned = $maintainer->createTableLike('ecomdev_data_streaming_price_index');
 
         $maintainer->cleanup();
@@ -79,7 +77,7 @@ class AutoCleanupTableMaintainerTest extends TestCase
     #[Test]
     public function dropsOnlyUnswappedTablesOnDestruct(): void
     {
-        $maintainer = $this->objectManager->create(TableMaintainerBuilder::class)->build();
+        $maintainer = $this->builder->build();
         $swapped = $maintainer->createTableLike('ecomdev_data_streaming_price_index');
         $abandoned = $maintainer->createTableLike('ecomdev_data_streaming_price_index');
         $maintainer->switchTable('ecomdev_data_streaming_price_index', $swapped);
@@ -93,9 +91,7 @@ class AutoCleanupTableMaintainerTest extends TestCase
     #[Test]
     public function doesNotDropUnswappedTablesWhenAutoCleanupDisabled(): void
     {
-        $maintainer = $this->objectManager->create(TableMaintainerBuilder::class)
-            ->withoutAutoCleanup()
-            ->build();
+        $maintainer = $this->builder->withoutAutoCleanup()->build();
         $abandoned = $maintainer->createTableLike('ecomdev_data_streaming_price_index');
 
         unset($maintainer);

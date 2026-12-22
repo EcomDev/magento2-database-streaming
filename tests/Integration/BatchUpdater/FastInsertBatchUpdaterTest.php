@@ -42,6 +42,10 @@ class FastInsertBatchUpdaterTest extends TestCase
 
     private DatabaseUtility $database;
 
+    private MagentoConnectionPool $pool;
+
+    private BatchUpdaterBuilder $builder;
+
     private ?Closure $afterSuccess = null;
 
     public static function setUpBeforeClass(): void
@@ -64,6 +68,13 @@ class FastInsertBatchUpdaterTest extends TestCase
         $this->objectManager->get(ResourceConnection::class)
             ->getConnection()
             ->truncateTable('ecomdev_data_streaming_price_index');
+
+        $this->pool = $this->objectManager->create(MagentoConnectionPool::class);
+        $this->builder = $this->objectManager->create(BatchUpdaterBuilder::class)
+            ->withTable('ecomdev_data_streaming_price_index')
+            ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])
+            ->withBatchSize(2)
+            ->withFastInsert();
     }
 
     protected function tearDown(): void
@@ -78,65 +89,61 @@ class FastInsertBatchUpdaterTest extends TestCase
     #[Test]
     public function disablesUniqueChecksDuringWriteAndRestoresOnFinish(): void
     {
-        $pool = $this->createPool();
-        $updater = $this->createFastInsertBuilder()->build($pool);
+        $updater = $this->builder->build($this->pool);
 
         $updater->write([[1, 1, '10.0000', '9.5000']], flush: false);
         $uniqueChecksDuringWrite = $this->readUniqueChecks($updater->readerConnection());
         $updater->finish();
-        $uniqueChecksAfterFinish = $this->readUniqueChecksFromPool($pool);
+        $uniqueChecksAfterFinish = $this->readUniqueChecksFromPool();
 
         $this->assertSame('ecomdev_data_streaming_price_index', $updater->tableName());
         $this->assertSame(0, $uniqueChecksDuringWrite);
         $this->assertSame(1, $uniqueChecksAfterFinish);
-        $this->assertSame(1, $pool->idleCount());
+        $this->assertSame(1, $this->pool->idleCount());
         $this->assertEquals([[1, 1, '10.0000', '9.5000']], $this->priceIndexRows());
     }
 
     #[Test]
     public function rollsBackWritesAndRestoresUniqueChecksOnAbort(): void
     {
-        $pool = $this->createPool();
-        $updater = $this->createFastInsertBuilder()->build($pool);
+        $updater = $this->builder->build($this->pool);
 
         $updater->write([[1, 1, '10.0000', '9.5000']]);
         $updater->write([[2, 1, '20.0000', '19.5000']], flush: false);
         $updater->abort();
-        $uniqueChecksAfterAbort = $this->readUniqueChecksFromPool($pool);
+        $uniqueChecksAfterAbort = $this->readUniqueChecksFromPool();
 
         $this->assertSame(1, $uniqueChecksAfterAbort);
-        $this->assertSame(1, $pool->idleCount());
+        $this->assertSame(1, $this->pool->idleCount());
         $this->assertSame([], $this->priceIndexRows());
     }
 
     #[Test]
     public function abortBeforeStartPerformsNoDatabaseWorkAndReleasesConnection(): void
     {
-        $pool = $this->createPool();
-        $updater = $this->createFastInsertBuilder()->build($pool);
+        $updater = $this->builder->build($this->pool);
 
         $updater->abort();
-        $uniqueChecksAfterAbort = $this->readUniqueChecksFromPool($pool);
+        $uniqueChecksAfterAbort = $this->readUniqueChecksFromPool();
 
         $this->assertSame(1, $uniqueChecksAfterAbort);
-        $this->assertSame(1, $pool->idleCount());
+        $this->assertSame(1, $this->pool->idleCount());
         $this->assertSame([], $this->priceIndexRows());
     }
 
     #[Test]
     public function delegatesFlushAndMakesFinishAndAbortIdempotent(): void
     {
-        $pool = $this->createPool();
-        $updater = $this->createFastInsertBuilder()->build($pool);
+        $updater = $this->builder->build($this->pool);
 
         $updater->flush();
         $updater->finish();
         $updater->finish();
         $updater->abort();
-        $uniqueChecksAfterFinish = $this->readUniqueChecksFromPool($pool);
+        $uniqueChecksAfterFinish = $this->readUniqueChecksFromPool();
 
         $this->assertSame(1, $uniqueChecksAfterFinish);
-        $this->assertSame(1, $pool->idleCount());
+        $this->assertSame(1, $this->pool->idleCount());
     }
 
     #[Test]
@@ -147,15 +154,10 @@ class FastInsertBatchUpdaterTest extends TestCase
                 throw new RuntimeException('begin failed');
             }
         );
-        $pool = FakeConnectionPool::new($this->objectManager)->withConnections($connection);
-        $updater = $this->objectManager->create(BatchUpdaterBuilder::class)
-            ->withTable('ecomdev_data_streaming_price_index')
-            ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])
-            ->withBatchSize(2)
-            ->withFastInsert()
-            ->build($pool);
+        $fakePool = FakeConnectionPool::new($this->objectManager)->withConnections($connection);
+        $updater = $this->builder->build($fakePool);
 
-        $this->afterSuccess = function () use ($connection, $pool): void {
+        $this->afterSuccess = function () use ($connection, $fakePool): void {
             $this->assertEquals(
                 [
                     ConnectionEvent::command('SET unique_checks = ?')->withParameters([0]),
@@ -163,7 +165,7 @@ class FastInsertBatchUpdaterTest extends TestCase
                 ],
                 $connection->events()
             );
-            $this->assertSame(1, $pool->releasedCount);
+            $this->assertSame(1, $fakePool->releasedCount);
         };
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs('begin failed');
@@ -171,25 +173,11 @@ class FastInsertBatchUpdaterTest extends TestCase
         $updater->start();
     }
 
-    private function createFastInsertBuilder(): BatchUpdaterBuilder
+    private function readUniqueChecksFromPool(): int
     {
-        return $this->objectManager->create(BatchUpdaterBuilder::class)
-            ->withTable('ecomdev_data_streaming_price_index')
-            ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])
-            ->withBatchSize(2)
-            ->withFastInsert();
-    }
-
-    private function createPool(): MagentoConnectionPool
-    {
-        return $this->objectManager->create(MagentoConnectionPool::class);
-    }
-
-    private function readUniqueChecksFromPool(MagentoConnectionPool $pool): int
-    {
-        $connection = $pool->acquire();
+        $connection = $this->pool->acquire();
         $value = $this->readUniqueChecks($connection);
-        $pool->release($connection);
+        $this->pool->release($connection);
 
         return $value;
     }

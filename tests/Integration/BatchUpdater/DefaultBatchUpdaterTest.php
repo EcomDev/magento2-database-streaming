@@ -15,7 +15,6 @@ declare(strict_types=1);
 namespace EcomDev\DatabaseStreaming\Integration\BatchUpdater;
 
 use EcomDev\DatabaseStreaming\BatchUpdater\DefaultBatchUpdater;
-use EcomDev\DatabaseStreaming\BatchUpdater\Reader\BatchReaderFactory;
 use EcomDev\DatabaseStreaming\BatchUpdaterBuilder;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPool;
 use EcomDev\DatabaseStreaming\Exception\ActiveReaderException;
@@ -25,8 +24,6 @@ use EcomDev\DatabaseStreaming\Exception\RowColumnMismatchException;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
 use EcomDev\DatabaseStreaming\QueryResult;
-use EcomDev\DatabaseStreaming\SqlGenerator\IdentifierQuoter;
-use EcomDev\DatabaseStreaming\SqlGenerator\InsertOnDuplicate;
 use EcomDev\Magento2TestEssentials\Database\TableDiff;
 use EcomDev\Magento2TestEssentials\DatabaseUtility;
 use EcomDev\Magento2TestEssentials\ObjectManager;
@@ -45,6 +42,10 @@ class DefaultBatchUpdaterTest extends TestCase
     private ObjectManager $objectManager;
 
     private DatabaseUtility $database;
+
+    private MagentoConnectionPool $pool;
+
+    private BatchUpdaterBuilder $builder;
 
     private ?QueryResult $openResult = null;
 
@@ -68,6 +69,13 @@ class DefaultBatchUpdaterTest extends TestCase
         $this->objectManager->get(ResourceConnection::class)
             ->getConnection()
             ->truncateTable('ecomdev_data_streaming_price_index');
+
+        $this->pool = $this->objectManager->create(MagentoConnectionPool::class);
+        $this->builder = $this->objectManager->create(BatchUpdaterBuilder::class)
+            ->withTable('ecomdev_data_streaming_price_index')
+            ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])
+            ->withBatchSize(2)
+            ->withOnDuplicateUpdate(['price', 'final_price']);
     }
 
     protected function tearDown(): void
@@ -78,7 +86,7 @@ class DefaultBatchUpdaterTest extends TestCase
     #[Test]
     public function streamsBatchesAndUpsertsOnDuplicateKey(): void
     {
-        $updater = $this->createBaseBuilder()->withBatchSize(2)->build($this->createPool());
+        $updater = $this->builder->build($this->pool);
         $rows = (static function (): iterable {
             yield [1, 1, '10.0000', '9.5000'];
             yield [2, 1, '20.0000', null];
@@ -113,7 +121,7 @@ class DefaultBatchUpdaterTest extends TestCase
     #[Test]
     public function defersWriteExecutionWhenFlushIsFalseAndBufferBelowBatchSize(): void
     {
-        $updater = $this->createBaseBuilder()->withBatchSize(3)->build($this->createPool());
+        $updater = $this->builder->withBatchSize(3)->build($this->pool);
 
         $updater->write([[1, 1, '10.0000', '10.0000'], [2, 1, '20.0000', '20.0000']], flush: false);
 
@@ -123,7 +131,7 @@ class DefaultBatchUpdaterTest extends TestCase
     #[Test]
     public function flushesFullBatchAutomaticallyWhenDeferredWritesReachBatchSize(): void
     {
-        $updater = $this->createBaseBuilder()->withBatchSize(3)->build($this->createPool());
+        $updater = $this->builder->withBatchSize(3)->build($this->pool);
 
         $updater->write([[1, 1, '10.0000', '10.0000'], [2, 1, '20.0000', '20.0000']], flush: false);
         $updater->write([[3, 1, '30.0000', '30.0000'], [4, 1, '40.0000', '40.0000']], flush: false);
@@ -141,7 +149,7 @@ class DefaultBatchUpdaterTest extends TestCase
     #[Test]
     public function flushesRemainingBufferedRowsOnExplicitFlush(): void
     {
-        $updater = $this->createBaseBuilder()->withBatchSize(3)->build($this->createPool());
+        $updater = $this->builder->withBatchSize(3)->build($this->pool);
         $updater->write([[1, 1, '10.0000', '10.0000'], [2, 1, '20.0000', '20.0000']], flush: false);
         $updater->write([[3, 1, '30.0000', '30.0000'], [4, 1, '40.0000', '40.0000']], flush: false);
 
@@ -161,20 +169,19 @@ class DefaultBatchUpdaterTest extends TestCase
     #[Test]
     public function makesFinishAndAbortIdempotentAndReleasesConnection(): void
     {
-        $pool = $this->createPool();
-        $updater = $this->createBaseBuilder()->withBatchSize(2)->build($pool);
+        $updater = $this->builder->build($this->pool);
 
         $updater->finish();
         $updater->finish();
         $updater->abort();
 
-        $this->assertSame(1, $pool->idleCount());
+        $this->assertSame(1, $this->pool->idleCount());
     }
 
     #[Test]
     public function readerConnectionFlushesBufferedRowsBeforeExecutingQuery(): void
     {
-        $updater = $this->createBaseBuilder()->withBatchSize(2)->build($this->createPool());
+        $updater = $this->builder->build($this->pool);
         $updater->write([[1, 1, '15.0000', '12.0000']], flush: false);
 
         $row = $updater->readerConnection()
@@ -188,12 +195,8 @@ class DefaultBatchUpdaterTest extends TestCase
     #[Test]
     public function readerConnectionPausesWritesWhileQueryIsActive(): void
     {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_price_index',
-            ['entity_id', 'website_id', 'price', 'final_price'],
-            [[1, 1, '10.0000', '10.0000']]
-        );
-        $updater = $this->createBaseBuilder()->withBatchSize(2)->build($this->createPool());
+        $this->seedPriceIndex([[1, 1, '10.0000', '10.0000']]);
+        $updater = $this->builder->build($this->pool);
         $this->openResult = $updater->readerConnection()
             ->prepare('SELECT entity_id FROM ecomdev_data_streaming_price_index')
             ->executeQuery();
@@ -212,12 +215,8 @@ class DefaultBatchUpdaterTest extends TestCase
     #[Test]
     public function readerConnectionResumesFullBatchWritesWhenQueryExhausts(): void
     {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_price_index',
-            ['entity_id', 'website_id', 'price', 'final_price'],
-            [[1, 1, '10.0000', '10.0000']]
-        );
-        $updater = $this->createBaseBuilder()->withBatchSize(2)->build($this->createPool());
+        $this->seedPriceIndex([[1, 1, '10.0000', '10.0000']]);
+        $updater = $this->builder->build($this->pool);
         $queryResult = $updater->readerConnection()
             ->prepare('SELECT entity_id FROM ecomdev_data_streaming_price_index')
             ->executeQuery();
@@ -247,7 +246,7 @@ class DefaultBatchUpdaterTest extends TestCase
     #[Test]
     public function throwsWhenFlushCalledWhileReaderQueryIsActive(): void
     {
-        $updater = $this->createBaseBuilder()->withBatchSize(2)->build($this->createPool());
+        $updater = $this->builder->build($this->pool);
         $this->openResult = $updater->readerConnection()->prepare('SELECT 1')->executeQuery();
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
@@ -258,13 +257,10 @@ class DefaultBatchUpdaterTest extends TestCase
     #[Test]
     public function builderIsImmutableAndReusableAcrossTablesAndModes(): void
     {
-        $baseBuilder = $this->createBaseBuilder()->withBatchSize(2);
-
-        $pool = $this->createPool();
-        $tempUpdater = $baseBuilder->withTable('ecomdev_data_streaming_price_index_tmp')
+        $tempUpdater = $this->builder->withTable('ecomdev_data_streaming_price_index_tmp')
             ->withFastInsert()
-            ->build($pool);
-        $liveUpdater = $baseBuilder->withLiveUpdate([10])->build($pool);
+            ->build($this->pool);
+        $liveUpdater = $this->builder->withLiveUpdate([10])->build($this->pool);
 
         $this->assertSame('ecomdev_data_streaming_price_index_tmp', $tempUpdater->tableName());
         $this->assertSame('ecomdev_data_streaming_price_index', $liveUpdater->tableName());
@@ -273,7 +269,7 @@ class DefaultBatchUpdaterTest extends TestCase
     #[Test]
     public function rejectsRowWithMismatchedColumnCount(): void
     {
-        $updater = $this->createBaseBuilder()->withBatchSize(2)->build($this->createPool());
+        $updater = $this->builder->build($this->pool);
 
         $this->expectExceptionObject(RowColumnMismatchException::mismatch(4, 1));
 
@@ -288,90 +284,87 @@ class DefaultBatchUpdaterTest extends TestCase
 
         $this->expectExceptionObject(EmptyIdentifierException::emptyTableName());
 
-        $builder->build($this->createPool());
+        $builder->build($this->pool);
     }
 
     #[Test]
     public function rejectsEmptyTableNameOnBuild(): void
     {
-        $builder = $this->createBaseBuilder()->withTable('');
+        $builder = $this->builder->withTable('');
 
         $this->expectExceptionObject(EmptyIdentifierException::emptyTableName());
 
-        $builder->build($this->createPool());
+        $builder->build($this->pool);
     }
 
     #[Test]
     public function rejectsEmptyColumnsOnBuild(): void
     {
-        $builder = $this->objectManager->create(BatchUpdaterBuilder::class)
-            ->withTable('ecomdev_data_streaming_price_index')
-            ->withColumns([]);
+        $builder = $this->builder->withColumns([]);
 
         $this->expectExceptionObject(EmptyIdentifierException::emptyColumnList());
 
-        $builder->build($this->createPool());
+        $builder->build($this->pool);
     }
 
     #[Test]
     public function rejectsNonPositiveBatchSizeOnBuild(): void
     {
-        $builder = $this->createBaseBuilder()->withBatchSize(0);
+        $builder = $this->builder->withBatchSize(0);
 
         $this->expectExceptionObject(InvalidBatchSizeException::mustBePositive(0));
 
-        $builder->build($this->createPool());
+        $builder->build($this->pool);
     }
 
     #[Test]
     public function defaultUpdaterRejectsEmptyColumnsDirectly(): void
     {
-        $pool = $this->createPool();
-
         $this->expectExceptionObject(EmptyIdentifierException::emptyColumnList());
 
-        new DefaultBatchUpdater(
-            'ecomdev_data_streaming_price_index',
-            [],
-            [],
-            2,
-            new InsertOnDuplicate(new IdentifierQuoter()),
-            $pool->acquire(),
-            $pool,
-            new BatchReaderFactory($this->objectManager)
+        $this->objectManager->create(
+            DefaultBatchUpdater::class,
+            [
+                'tableName' => 'ecomdev_data_streaming_price_index',
+                'columns' => [],
+                'updateColumns' => [],
+                'batchSize' => 2,
+                'connection' => $this->pool->acquire(),
+                'connectionPool' => $this->pool,
+            ]
         );
     }
 
     #[Test]
     public function defaultUpdaterRejectsNonPositiveBatchSizeDirectly(): void
     {
-        $pool = $this->createPool();
-
         $this->expectExceptionObject(InvalidBatchSizeException::mustBePositive(0));
 
-        new DefaultBatchUpdater(
-            'ecomdev_data_streaming_price_index',
-            ['entity_id'],
-            [],
-            0,
-            new InsertOnDuplicate(new IdentifierQuoter()),
-            $pool->acquire(),
-            $pool,
-            new BatchReaderFactory($this->objectManager)
+        $this->objectManager->create(
+            DefaultBatchUpdater::class,
+            [
+                'tableName' => 'ecomdev_data_streaming_price_index',
+                'columns' => ['entity_id'],
+                'updateColumns' => [],
+                'batchSize' => 0,
+                'connection' => $this->pool->acquire(),
+                'connectionPool' => $this->pool,
+            ]
         );
     }
 
-    private function createBaseBuilder(): BatchUpdaterBuilder
+    /**
+     * Inserts rows into ecomdev_data_streaming_price_index
+     *
+     * @param list<list<scalar|null>> $rows
+     */
+    private function seedPriceIndex(array $rows): void
     {
-        return $this->objectManager->create(BatchUpdaterBuilder::class)
-            ->withTable('ecomdev_data_streaming_price_index')
-            ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])
-            ->withOnDuplicateUpdate(['price', 'final_price']);
-    }
-
-    private function createPool(): MagentoConnectionPool
-    {
-        return $this->objectManager->create(MagentoConnectionPool::class);
+        $this->database->populateTable(
+            'ecomdev_data_streaming_price_index',
+            ['entity_id', 'website_id', 'price', 'final_price'],
+            $rows
+        );
     }
 
     /**

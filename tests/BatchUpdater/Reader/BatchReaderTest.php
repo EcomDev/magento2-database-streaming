@@ -30,11 +30,19 @@ class BatchReaderTest extends TestCase
 {
     private ObjectManager $objectManager;
 
+    /**
+     * Recorded read lifecycle hook invocations
+     *
+     * @var list<string>
+     */
+    private array $lifecycle = [];
+
     private ?Closure $afterSuccess = null;
 
     protected function setUp(): void
     {
         $this->objectManager = ObjectManager::new()->withConfiguration(StreamingConfiguration::new());
+        $this->lifecycle = [];
     }
 
     protected function tearDown(): void
@@ -105,8 +113,7 @@ class BatchReaderTest extends TestCase
     {
         $innerConnection = FakeConnection::new($this->objectManager)
             ->onCommand(static fn (): FakeCommandResult => FakeCommandResult::new()->withAffectedRows(2));
-        $lifecycle = [];
-        $readerConnection = $this->createReaderConnection($innerConnection, $lifecycle);
+        $readerConnection = $this->createReaderConnection($innerConnection);
         $statement = $readerConnection->prepare('DELETE FROM products WHERE entity_id IN (?, ?)');
 
         $result = $statement->executeCommand([1, 2]);
@@ -114,24 +121,13 @@ class BatchReaderTest extends TestCase
 
         $this->assertSame(2, $result->affectedRows());
         $this->assertSame(2, $paddedResult->affectedRows());
-        $this->assertSame([], $lifecycle);
+        $this->assertSame([], $this->lifecycle);
     }
 
     #[Test]
     public function fetchesRowsAndInvokesLifecycleHooksOnExhaustion(): void
     {
-        $innerConnection = FakeConnection::new($this->objectManager)->onQuery(
-            static fn (): FakeQueryResult => FakeQueryResult::new()
-                ->withHeader(['entity_id', 'sku'])
-                ->withRows(
-                    [
-                        [1, 'alpha'],
-                        [2, 'beta'],
-                    ]
-                )
-        );
-        $lifecycle = [];
-        $readerConnection = $this->createReaderConnection($innerConnection, $lifecycle);
+        $readerConnection = $this->readerReturning(['entity_id', 'sku'], [[1, 'alpha'], [2, 'beta']]);
         $statement = $readerConnection->prepareSelect(
             $readerConnection->selectIn('entity_id', 3)->from('products', ['entity_id', 'sku'])
         )->withPadding(3);
@@ -143,18 +139,13 @@ class BatchReaderTest extends TestCase
         }
 
         $this->assertSame([[1, 'alpha'], [2, 'beta']], $rows);
-        $this->assertSame(['before', 'after'], $lifecycle);
+        $this->assertSame(['before', 'after'], $this->lifecycle);
     }
 
     #[Test]
     public function returnsFalseOnAllFetchMethodsAfterResultIsExhausted(): void
     {
-        $innerConnection = FakeConnection::new($this->objectManager)->onQuery(
-            static fn (): FakeQueryResult => FakeQueryResult::new()
-                ->withHeader(['entity_id', 'sku'])
-                ->withRows([[1, 'alpha']])
-        );
-        $readerConnection = $this->createReaderConnection($innerConnection);
+        $readerConnection = $this->readerReturning(['entity_id', 'sku'], [[1, 'alpha']]);
         $result = $readerConnection->prepare('SELECT entity_id, sku FROM products')->executeQuery();
         $result->fetchRow();
         $result->fetchRow();
@@ -171,18 +162,7 @@ class BatchReaderTest extends TestCase
     #[Test]
     public function fetchesColumnValuesAndInvokesLifecycleHooksOnExhaustion(): void
     {
-        $innerConnection = FakeConnection::new($this->objectManager)->onQuery(
-            static fn (): FakeQueryResult => FakeQueryResult::new()
-                ->withHeader(['entity_id', 'sku'])
-                ->withRows(
-                    [
-                        [1, 'alpha'],
-                        [2, 'beta'],
-                    ]
-                )
-        );
-        $lifecycle = [];
-        $readerConnection = $this->createReaderConnection($innerConnection, $lifecycle);
+        $readerConnection = $this->readerReturning(['entity_id', 'sku'], [[1, 'alpha'], [2, 'beta']]);
         $statement = $readerConnection->prepare('SELECT entity_id, sku FROM products');
 
         $result = $statement->executeQuery();
@@ -192,7 +172,7 @@ class BatchReaderTest extends TestCase
         }
 
         $this->assertSame(['alpha', 'beta'], $skus);
-        $this->assertSame(['before', 'after'], $lifecycle);
+        $this->assertSame(['before', 'after'], $this->lifecycle);
     }
 
     #[Test]
@@ -203,12 +183,11 @@ class BatchReaderTest extends TestCase
                 throw new RuntimeException('query error');
             }
         );
-        $lifecycle = [];
-        $readerConnection = $this->createReaderConnection($innerConnection, $lifecycle);
+        $readerConnection = $this->createReaderConnection($innerConnection);
         $statement = $readerConnection->prepare('SELECT 1');
 
-        $this->afterSuccess = function () use (&$lifecycle): void {
-            $this->assertSame(['before', 'after'], $lifecycle);
+        $this->afterSuccess = function (): void {
+            $this->assertSame(['before', 'after'], $this->lifecycle);
         };
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessageIs('query error');
@@ -219,10 +198,7 @@ class BatchReaderTest extends TestCase
     #[Test]
     public function rejectsChangingPaddingWhileReaderQueryResultIsActive(): void
     {
-        $innerConnection = FakeConnection::new($this->objectManager)->onQuery(
-            static fn (): FakeQueryResult => FakeQueryResult::new()->withHeader(['entity_id'])->withRows([[1]])
-        );
-        $readerConnection = $this->createReaderConnection($innerConnection);
+        $readerConnection = $this->readerReturning(['entity_id'], [[1]]);
         $statement = $readerConnection->prepare('SELECT entity_id FROM products WHERE entity_id IN (?, ?)');
         $result = $statement->executeQuery([1, 2]);
 
@@ -234,10 +210,7 @@ class BatchReaderTest extends TestCase
     #[Test]
     public function rejectsExecutingQueryWhileReaderQueryResultIsActive(): void
     {
-        $innerConnection = FakeConnection::new($this->objectManager)->onQuery(
-            static fn (): FakeQueryResult => FakeQueryResult::new()->withHeader(['entity_id'])->withRows([[1]])
-        );
-        $readerConnection = $this->createReaderConnection($innerConnection);
+        $readerConnection = $this->readerReturning(['entity_id'], [[1]]);
         $statement = $readerConnection->prepare('SELECT entity_id FROM products');
         $result = $statement->executeQuery();
 
@@ -249,10 +222,7 @@ class BatchReaderTest extends TestCase
     #[Test]
     public function rejectsExecutingCommandWhileReaderQueryResultIsActive(): void
     {
-        $innerConnection = FakeConnection::new($this->objectManager)->onQuery(
-            static fn (): FakeQueryResult => FakeQueryResult::new()->withHeader(['entity_id'])->withRows([[1]])
-        );
-        $readerConnection = $this->createReaderConnection($innerConnection);
+        $readerConnection = $this->readerReturning(['entity_id'], [[1]]);
         $statement = $readerConnection->prepare('SELECT entity_id FROM products');
         $result = $statement->executeQuery();
 
@@ -262,21 +232,32 @@ class BatchReaderTest extends TestCase
     }
 
     /**
-     * Creates a BatchReaderConnection recording before/after read lifecycle hooks
+     * Creates a BatchReaderConnection backed by a FakeConnection returning the given rows
      *
-     * @param list<string> $lifecycle
+     * @param list<string> $header
+     * @param list<list<scalar|null>> $rows
      */
-    private function createReaderConnection(
-        FakeConnection $innerConnection,
-        array &$lifecycle = []
-    ): BatchReaderConnection {
+    private function readerReturning(array $header, array $rows): BatchReaderConnection
+    {
+        return $this->createReaderConnection(
+            FakeConnection::new($this->objectManager)->onQuery(
+                static fn (): FakeQueryResult => FakeQueryResult::new()->withHeader($header)->withRows($rows)
+            )
+        );
+    }
+
+    /**
+     * Creates a BatchReaderConnection recording before/after read lifecycle hooks
+     */
+    private function createReaderConnection(FakeConnection $innerConnection): BatchReaderConnection
+    {
         return $this->objectManager->create(BatchReaderFactory::class)->createConnection(
             $innerConnection,
-            static function () use (&$lifecycle): void {
-                $lifecycle[] = 'before';
+            function (): void {
+                $this->lifecycle[] = 'before';
             },
-            static function () use (&$lifecycle): void {
-                $lifecycle[] = 'after';
+            function (): void {
+                $this->lifecycle[] = 'after';
             }
         );
     }

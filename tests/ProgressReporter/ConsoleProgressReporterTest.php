@@ -23,11 +23,19 @@ use Symfony\Component\Console\Output\BufferedOutput;
 
 class ConsoleProgressReporterTest extends TestCase
 {
+    private BufferedOutput $output;
+
     private ConsoleProgressReporterBuilder $builder;
+
+    private ConsoleProgressReporterBuilder $configuredBuilder;
 
     protected function setUp(): void
     {
+        $this->output = new BufferedOutput();
         $this->builder = ObjectManager::new()->create(ConsoleProgressReporterBuilder::class);
+        $this->configuredBuilder = $this->builder
+            ->withOutput($this->output)
+            ->withRedrawInterval(0.0);
     }
 
     #[Test]
@@ -43,12 +51,7 @@ class ConsoleProgressReporterTest extends TestCase
     #[Test]
     public function rendersTitledProgressBarAndTrailingNewlineToOutput(): void
     {
-        $output = new BufferedOutput();
-        $reporter = $this->builder
-            ->withTitle('Loading simple products')
-            ->withOutput($output)
-            ->withRedrawInterval(0.0)
-            ->build();
+        $reporter = $this->configuredBuilder->withTitle('Loading simple products')->build();
 
         $reporter->start(3);
         $reporter->progress(1);
@@ -56,7 +59,7 @@ class ConsoleProgressReporterTest extends TestCase
         $reporter->progress(3);
         $reporter->finish();
 
-        $rendered = $output->fetch();
+        $rendered = $this->output->fetch();
         $this->assertStringContainsString('Loading simple products:', $rendered);
         $this->assertStringContainsString('      3/3', $rendered);
         $this->assertStringContainsString('100%', $rendered);
@@ -66,17 +69,13 @@ class ConsoleProgressReporterTest extends TestCase
     #[Test]
     public function rendersUntitledProgressBarWithoutMessagePrefix(): void
     {
-        $output = new BufferedOutput();
-        $reporter = $this->builder
-            ->withOutput($output)
-            ->withRedrawInterval(0.0)
-            ->build();
+        $reporter = $this->configuredBuilder->build();
 
         $reporter->start(2);
         $reporter->progress(2);
         $reporter->finish();
 
-        $rendered = $output->fetch();
+        $rendered = $this->output->fetch();
         $this->assertStringContainsString('      2/2', $rendered);
         $this->assertStringContainsString('100%', $rendered);
         $this->assertStringNotContainsString(':', $rendered);
@@ -85,16 +84,12 @@ class ConsoleProgressReporterTest extends TestCase
     #[Test]
     public function rendersBoundedProgressBarEvenWhenTotalIsZero(): void
     {
-        $output = new BufferedOutput();
-        $reporter = $this->builder
-            ->withTitle('Loading empty set')
-            ->withOutput($output)
-            ->build();
+        $reporter = $this->configuredBuilder->withTitle('Loading empty set')->build();
 
         $reporter->start(0);
         $reporter->finish();
 
-        $rendered = $output->fetch();
+        $rendered = $this->output->fetch();
         $this->assertStringContainsString('Loading empty set:', $rendered);
         $this->assertStringContainsString('      0/0', $rendered);
         $this->assertStringContainsString('100%', $rendered);
@@ -108,17 +103,13 @@ class ConsoleProgressReporterTest extends TestCase
         int $step,
         string $expectedRatio
     ): void {
-        $output = new BufferedOutput();
-        $reporter = $this->builder
-            ->withOutput($output)
-            ->withRedrawInterval(0.0)
-            ->build();
+        $reporter = $this->configuredBuilder->build();
 
         $reporter->start($total);
         $reporter->progress($step);
         $reporter->finish();
 
-        $this->assertStringContainsString($expectedRatio, $output->fetch());
+        $this->assertStringContainsString($expectedRatio, $this->output->fetch());
     }
 
     /**
@@ -136,12 +127,11 @@ class ConsoleProgressReporterTest extends TestCase
     #[Test]
     public function ignoresProgressAndFinishCallsBeforeStartOrAfterFinish(): void
     {
-        $output = new BufferedOutput();
-        $reporter = $this->builder->withOutput($output)->build();
+        $reporter = $this->configuredBuilder->build();
 
         $reporter->progress(1);
         $reporter->finish();
 
-        $this->assertSame('', $output->fetch());
+        $this->assertSame('', $this->output->fetch());
     }
 }

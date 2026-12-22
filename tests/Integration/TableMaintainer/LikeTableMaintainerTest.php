@@ -30,13 +30,15 @@ use PHPUnit\Framework\TestCase;
 #[Group('slow')]
 class LikeTableMaintainerTest extends TestCase
 {
-    private static ?DbContainer $container = null;
+    private const array PRICE_COLUMNS = ['entity_id', 'website_id', 'price', 'final_price'];
 
-    private ObjectManager $objectManager;
+    private static ?DbContainer $container = null;
 
     private DatabaseUtility $database;
 
     private SchemaUtility $schemaUtility;
+
+    private TableMaintainerBuilder $builder;
 
     public static function setUpBeforeClass(): void
     {
@@ -50,12 +52,13 @@ class LikeTableMaintainerTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->objectManager = ObjectManager::new()->withConfiguration(
+        $objectManager = ObjectManager::new()->withConfiguration(
             DatabaseConfiguration::new(DatabaseContainerFactory::deploymentConfig(self::$container))
         );
-        $this->database = DatabaseUtility::create($this->objectManager);
-        $this->schemaUtility = SchemaUtility::create($this->objectManager);
-        $this->objectManager->get(ResourceConnection::class)
+        $this->database = DatabaseUtility::create($objectManager);
+        $this->schemaUtility = SchemaUtility::create($objectManager);
+        $this->builder = $objectManager->create(TableMaintainerBuilder::class);
+        $objectManager->get(ResourceConnection::class)
             ->getConnection()
             ->truncateTable('ecomdev_data_streaming_price_index');
     }
@@ -63,9 +66,11 @@ class LikeTableMaintainerTest extends TestCase
     #[Test]
     public function builderCreatesStatelessLikeTableMaintainerWithoutAutoCleanup(): void
     {
-        $builder = $this->objectManager->create(TableMaintainerBuilder::class);
-
-        $maintainer = $builder->withDeclarativeSchema()->withoutDeclarativeSchema()->withoutAutoCleanup()->build();
+        $maintainer = $this->builder
+            ->withDeclarativeSchema()
+            ->withoutDeclarativeSchema()
+            ->withoutAutoCleanup()
+            ->build();
 
         $this->assertInstanceOf(LikeTableMaintainer::class, $maintainer);
     }
@@ -73,9 +78,7 @@ class LikeTableMaintainerTest extends TestCase
     #[Test]
     public function createsMySqlSafeTemporaryTableMatchingSourceStructure(): void
     {
-        $maintainer = $this->objectManager->create(TableMaintainerBuilder::class)
-            ->withoutAutoCleanup()
-            ->build();
+        $maintainer = $this->builder->withoutAutoCleanup()->build();
 
         $temporaryTable = $maintainer->createTableLike('ecomdev_data_streaming_price_index');
 
@@ -89,18 +92,12 @@ class LikeTableMaintainerTest extends TestCase
     {
         $this->database->populateTable(
             'ecomdev_data_streaming_price_index',
-            ['entity_id', 'website_id', 'price', 'final_price'],
+            self::PRICE_COLUMNS,
             [[1, 1, '10.0000', '10.0000']]
         );
-        $maintainer = $this->objectManager->create(TableMaintainerBuilder::class)
-            ->withoutAutoCleanup()
-            ->build();
+        $maintainer = $this->builder->withoutAutoCleanup()->build();
         $temporaryTable = $maintainer->createTableLike('ecomdev_data_streaming_price_index');
-        $this->database->populateTable(
-            $temporaryTable,
-            ['entity_id', 'website_id', 'price', 'final_price'],
-            [[2, 1, '50.0000', '45.0000']]
-        );
+        $this->database->populateTable($temporaryTable, self::PRICE_COLUMNS, [[2, 1, '50.0000', '45.0000']]);
 
         $maintainer->switchTable('ecomdev_data_streaming_price_index', $temporaryTable);
 
@@ -109,7 +106,7 @@ class LikeTableMaintainerTest extends TestCase
             [[2, 1, '50.0000', '45.0000']],
             $this->database->tableData(
                 'ecomdev_data_streaming_price_index',
-                ['entity_id', 'website_id', 'price', 'final_price'],
+                self::PRICE_COLUMNS,
                 order: ['entity_id ASC']
             )
         );
@@ -118,14 +115,10 @@ class LikeTableMaintainerTest extends TestCase
     #[Test]
     public function renamesTemporaryTableDirectlyWhenTargetTableDoesNotExist(): void
     {
-        $maintainer = $this->objectManager->create(TableMaintainerBuilder::class)->build();
+        $maintainer = $this->builder->build();
         $targetTable = 'ecomdev_data_streaming_price_index_new_target';
         $temporaryTable = $maintainer->createTableLike('ecomdev_data_streaming_price_index');
-        $this->database->populateTable(
-            $temporaryTable,
-            ['entity_id', 'website_id', 'price', 'final_price'],
-            [[9, 1, '19.0000', '17.0000']]
-        );
+        $this->database->populateTable($temporaryTable, self::PRICE_COLUMNS, [[9, 1, '19.0000', '17.0000']]);
 
         $maintainer->switchTable($targetTable, $temporaryTable);
 
@@ -133,11 +126,7 @@ class LikeTableMaintainerTest extends TestCase
         $this->assertTrue($this->database->isTableExists($targetTable));
         $this->assertEquals(
             [[9, 1, '19.0000', '17.0000']],
-            $this->database->tableData(
-                $targetTable,
-                ['entity_id', 'website_id', 'price', 'final_price'],
-                order: ['entity_id ASC']
-            )
+            $this->database->tableData($targetTable, self::PRICE_COLUMNS, order: ['entity_id ASC'])
         );
     }
 }

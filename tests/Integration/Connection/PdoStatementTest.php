@@ -14,11 +14,14 @@ declare(strict_types=1);
 
 namespace EcomDev\DatabaseStreaming\Integration\Connection;
 
+use EcomDev\DatabaseStreaming\Connection;
+use EcomDev\DatabaseStreaming\ConnectionPool;
 use EcomDev\DatabaseStreaming\ConnectionPoolBuilder;
 use EcomDev\DatabaseStreaming\Exception\ActiveReaderException;
 use EcomDev\DatabaseStreaming\Exception\StatementPaddingException;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
+use EcomDev\DatabaseStreaming\QueryResult;
 use EcomDev\Magento2TestEssentials\DatabaseUtility;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\DatabaseConfiguration;
@@ -34,9 +37,9 @@ class PdoStatementTest extends TestCase
 {
     private static ?DbContainer $container = null;
 
-    private ObjectManager $objectManager;
+    private ConnectionPool $connectionPool;
 
-    private DatabaseUtility $database;
+    private Connection $connection;
 
     public static function setUpBeforeClass(): void
     {
@@ -50,21 +53,40 @@ class PdoStatementTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->objectManager = ObjectManager::new()->withConfiguration(
+        $objectManager = ObjectManager::new()->withConfiguration(
             DatabaseConfiguration::new(DatabaseContainerFactory::deploymentConfig(self::$container)),
             StreamingConfiguration::new()
         );
-        $this->database = DatabaseUtility::create($this->objectManager);
-        $this->objectManager->get(ResourceConnection::class)
+        $database = DatabaseUtility::create($objectManager);
+        $objectManager->get(ResourceConnection::class)
             ->getConnection()
             ->truncateTable('ecomdev_data_streaming_entity');
+        $database->populateTable(
+            'ecomdev_data_streaming_entity',
+            ['entity_id', 'sku', 'type_id'],
+            [
+                [10, 'sku-10', 'simple'],
+                [20, 'sku-20', 'configurable'],
+                [30, 'sku-30', 'simple'],
+                [40, 'sku-40', 'simple'],
+            ]
+        );
+
+        $this->connectionPool = $objectManager->create(ConnectionPoolBuilder::class)->build();
+        $this->connection = $this->connectionPool->acquire();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->connectionPool->release($this->connection);
     }
 
     #[Test]
     public function executesPreparedCommandAndReturnsAffectedRowsAndLastInsertId(): void
     {
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-        $insert = $connection->prepare('INSERT INTO `ecomdev_data_streaming_entity` (`sku`, `type_id`) VALUES (?, ?)');
+        $insert = $this->connection->prepare(
+            'INSERT INTO `ecomdev_data_streaming_entity` (`sku`, `type_id`) VALUES (?, ?)'
+        );
 
         $result = $insert->executeCommand(['sku-alpha', 'simple']);
 
@@ -75,18 +97,9 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function executesPreparedSelectRepeatedlyWithSameAndDifferentParameters(): void
     {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_entity',
-            ['entity_id', 'sku', 'type_id'],
-            [
-                [10, 'sku-alpha', 'simple'],
-                [20, 'sku-beta', 'configurable'],
-            ]
-        );
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-        $select = $connection->prepareSelect(
-            $connection->select()
-                ->from($connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
+        $select = $this->connection->prepareSelect(
+            $this->connection->select()
+                ->from($this->connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
                 ->where('entity_id = ?', type: Select::TYPE_CONDITION)
         );
 
@@ -94,35 +107,21 @@ class PdoStatementTest extends TestCase
         $secondRunSameParam = $select->executeQuery([10])->fetchAssoc();
         $thirdRunOtherParam = $select->executeQuery([20])->fetchAssoc();
 
-        $this->assertSame(['entity_id' => 10, 'sku' => 'sku-alpha'], $firstRun);
+        $this->assertSame(['entity_id' => 10, 'sku' => 'sku-10'], $firstRun);
         $this->assertSame($firstRun, $secondRunSameParam);
-        $this->assertSame(['entity_id' => 20, 'sku' => 'sku-beta'], $thirdRunOtherParam);
+        $this->assertSame(['entity_id' => 20, 'sku' => 'sku-20'], $thirdRunOtherParam);
     }
 
     #[Test]
     public function executesPaddedInQueryWithStrictIntParameters(): void
     {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_entity',
-            ['entity_id', 'sku', 'type_id'],
-            [
-                [10, 'sku-10', 'simple'],
-                [20, 'sku-20', 'simple'],
-                [30, 'sku-30', 'simple'],
-            ]
-        );
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-        $statement = $connection->prepareSelect(
-            $connection->selectIn('entity_id', 4)
-                ->from($connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
+        $statement = $this->connection->prepareSelect(
+            $this->connection->selectIn('entity_id', 4)
+                ->from($this->connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
                 ->order('entity_id ASC')
         )->withPadding(4);
 
-        $result = $statement->executeQuery([20, 30]);
-        $rows = [];
-        while (($row = $result->fetchAssoc()) !== false) {
-            $rows[] = $row;
-        }
+        $rows = $this->fetchAllAssoc($statement->executeQuery([20, 30]));
 
         $this->assertSame(
             [
@@ -136,28 +135,13 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function executesSelectRangeQueryWithInclusiveBounds(): void
     {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_entity',
-            ['entity_id', 'sku', 'type_id'],
-            [
-                [10, 'sku-10', 'simple'],
-                [20, 'sku-20', 'simple'],
-                [30, 'sku-30', 'simple'],
-                [40, 'sku-40', 'simple'],
-            ]
-        );
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-        $statement = $connection->prepareSelect(
-            $connection->selectRange('e.entity_id')
-                ->from(['e' => $connection->tableName('ecomdev_data_streaming_entity')], ['entity_id', 'sku'])
+        $statement = $this->connection->prepareSelect(
+            $this->connection->selectRange('e.entity_id')
+                ->from(['e' => $this->connection->tableName('ecomdev_data_streaming_entity')], ['entity_id', 'sku'])
                 ->order('e.entity_id ASC')
         );
 
-        $result = $statement->executeQuery([20, 30]);
-        $rows = [];
-        while (($row = $result->fetchAssoc()) !== false) {
-            $rows[] = $row;
-        }
+        $rows = $this->fetchAllAssoc($statement->executeQuery([20, 30]));
 
         $this->assertSame(
             [
@@ -171,18 +155,9 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function throwsWhenReExecutingStatementWhileResultIsOpen(): void
     {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_entity',
-            ['entity_id', 'sku', 'type_id'],
-            [
-                [10, 'sku-10', 'simple'],
-                [20, 'sku-20', 'simple'],
-            ]
-        );
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-        $statement = $connection->prepareSelect(
-            $connection->selectIn('entity_id', 2)
-                ->from($connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
+        $statement = $this->connection->prepareSelect(
+            $this->connection->selectIn('entity_id', 2)
+                ->from($this->connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
                 ->order('entity_id ASC')
         );
         $openResult = $statement->executeQuery([10, 20]);
@@ -196,19 +171,12 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function throwsWhenExecutingAnotherStatementOnSameConnectionWhileResultIsOpen(): void
     {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_entity',
-            ['entity_id', 'sku', 'type_id'],
-            [
-                [10, 'sku-10', 'simple'],
-                [20, 'sku-20', 'simple'],
-            ]
-        );
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-        $firstStatement = $connection->prepare(
+        $firstStatement = $this->connection->prepare(
             'SELECT entity_id FROM ecomdev_data_streaming_entity ORDER BY entity_id ASC'
         );
-        $secondStatement = $connection->prepare('SELECT sku FROM ecomdev_data_streaming_entity ORDER BY entity_id ASC');
+        $secondStatement = $this->connection->prepare(
+            'SELECT sku FROM ecomdev_data_streaming_entity ORDER BY entity_id ASC'
+        );
         $openResult = $firstStatement->executeQuery();
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
@@ -219,14 +187,8 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function throwsWhenExecutingCommandWhileResultIsOpen(): void
     {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_entity',
-            ['entity_id', 'sku', 'type_id'],
-            [[10, 'sku-10', 'simple']]
-        );
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-        $selectStatement = $connection->prepare('SELECT entity_id FROM ecomdev_data_streaming_entity');
-        $deleteStatement = $connection->prepare('DELETE FROM ecomdev_data_streaming_entity WHERE entity_id = ?');
+        $selectStatement = $this->connection->prepare('SELECT entity_id FROM ecomdev_data_streaming_entity');
+        $deleteStatement = $this->connection->prepare('DELETE FROM ecomdev_data_streaming_entity WHERE entity_id = ?');
         $openResult = $selectStatement->executeQuery();
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
@@ -237,46 +199,26 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function throwsWhenPreparingStatementWhileResultIsOpen(): void
     {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_entity',
-            ['entity_id', 'sku', 'type_id'],
-            [[10, 'sku-10', 'simple']]
-        );
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-        $openResult = $connection->prepare('SELECT entity_id FROM ecomdev_data_streaming_entity')->executeQuery();
+        $openResult = $this->connection->prepare('SELECT entity_id FROM ecomdev_data_streaming_entity')->executeQuery();
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
 
-        $connection->prepare('SELECT 1');
+        $this->connection->prepare('SELECT 1');
     }
 
     #[Test]
     public function allowsReExecutionAfterPreviousResultIsClosed(): void
     {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_entity',
-            ['entity_id', 'sku', 'type_id'],
-            [
-                [10, 'sku-10', 'simple'],
-                [20, 'sku-20', 'simple'],
-                [30, 'sku-30', 'simple'],
-            ]
-        );
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-        $statement = $connection->prepareSelect(
-            $connection->selectIn('entity_id', 2)
-                ->from($connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
+        $statement = $this->connection->prepareSelect(
+            $this->connection->selectIn('entity_id', 2)
+                ->from($this->connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
                 ->order('entity_id ASC')
         );
         $partialResult = $statement->executeQuery([10, 20]);
         $partialResult->fetchAssoc();
         $partialResult->close();
 
-        $secondResult = $statement->executeQuery([20, 30]);
-        $rows = [];
-        while (($row = $secondResult->fetchAssoc()) !== false) {
-            $rows[] = $row;
-        }
+        $rows = $this->fetchAllAssoc($statement->executeQuery([20, 30]));
 
         $this->assertSame(
             [
@@ -290,9 +232,7 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function fetchesRowWithTypedParameterBindings(): void
     {
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-
-        $row = $connection->prepare('SELECT ?, ?, ?, ?')->executeQuery([42, true, null, 'hello'])->fetchRow();
+        $row = $this->connection->prepare('SELECT ?, ?, ?, ?')->executeQuery([42, true, null, 'hello'])->fetchRow();
 
         $this->assertSame([42, 1, null, 'hello'], $row);
     }
@@ -300,8 +240,7 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function returnsFalseOnAllFetchMethodsAfterResultIsExhausted(): void
     {
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-        $result = $connection->prepare('SELECT 1')->executeQuery();
+        $result = $this->connection->prepare('SELECT 1')->executeQuery();
         $result->fetchRow();
         $result->fetchRow();
 
@@ -317,8 +256,7 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function fetchesSingleColumnValuesUntilExhausted(): void
     {
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-        $result = $connection->prepare('SELECT 7 AS num')->executeQuery();
+        $result = $this->connection->prepare('SELECT 7 AS num')->executeQuery();
 
         $first = $result->fetch(0);
         $second = $result->fetch(0);
@@ -330,8 +268,7 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function rejectsNonPositivePaddingCount(): void
     {
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-        $statement = $connection->prepare(
+        $statement = $this->connection->prepare(
             'SELECT entity_id FROM ecomdev_data_streaming_entity WHERE entity_id IN (?, ?)'
         );
 
@@ -343,8 +280,7 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function rejectsEmptyParameterListOnPaddedStatement(): void
     {
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-        $statement = $connection->prepare(
+        $statement = $this->connection->prepare(
             'SELECT entity_id FROM ecomdev_data_streaming_entity WHERE entity_id IN (?, ?)'
         )->withPadding(2);
 
@@ -356,8 +292,7 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function rejectsExcessParametersOnPaddedStatement(): void
     {
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-        $statement = $connection->prepare(
+        $statement = $this->connection->prepare(
             'SELECT entity_id FROM ecomdev_data_streaming_entity WHERE entity_id IN (?, ?)'
         )->withPadding(2);
 
@@ -369,22 +304,28 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function rejectsChangingPaddingWhileUnbufferedQueryResultIsActive(): void
     {
-        $this->database->populateTable(
-            'ecomdev_data_streaming_entity',
-            ['entity_id', 'sku', 'type_id'],
-            [
-                [1, 'sku-1', 'simple'],
-                [2, 'sku-2', 'simple'],
-            ]
-        );
-        $connection = $this->objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
-        $statement = $connection->prepare(
+        $statement = $this->connection->prepare(
             'SELECT entity_id FROM ecomdev_data_streaming_entity WHERE entity_id IN (?, ?)'
         );
-        $result = $statement->executeQuery([1, 2]);
+        $result = $statement->executeQuery([10, 20]);
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
 
         $statement->withPadding(2);
+    }
+
+    /**
+     * Collects all associative rows from a query result
+     *
+     * @return list<array<string, scalar|null>>
+     */
+    private function fetchAllAssoc(QueryResult $result): array
+    {
+        $rows = [];
+        while (($row = $result->fetchAssoc()) !== false) {
+            $rows[] = $row;
+        }
+
+        return $rows;
     }
 }

@@ -36,11 +36,11 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
 {
     private static ?DbContainer $container = null;
 
-    private ObjectManager $objectManager;
-
     private DatabaseUtility $database;
 
     private SchemaUtility $schemaUtility;
+
+    private TableMaintainerBuilder $builder;
 
     public static function setUpBeforeClass(): void
     {
@@ -56,24 +56,23 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
     {
         $declarativeXml = (string)file_get_contents(__DIR__ . '/../schema/declarative_schema.xml');
 
-        $this->objectManager = ObjectManager::new()
+        $objectManager = ObjectManager::new()
             ->withObject(FileResolverInterface::class, new FileContentResolver([$declarativeXml]))
             ->withConfiguration(
                 DatabaseConfiguration::new(DatabaseContainerFactory::deploymentConfig(self::$container)),
                 SchemaConfiguration::new()
             );
 
-        $this->database = DatabaseUtility::create($this->objectManager);
-        $this->schemaUtility = SchemaUtility::create($this->objectManager);
+        $this->database = DatabaseUtility::create($objectManager);
+        $this->schemaUtility = SchemaUtility::create($objectManager);
+        $this->builder = $objectManager->create(TableMaintainerBuilder::class)->withDeclarativeSchema();
     }
 
     #[Test]
     public function builderCreatesDeclarativeSchemaMaintainerWithAndWithoutAutoCleanup(): void
     {
-        $builder = $this->objectManager->create(TableMaintainerBuilder::class)->withDeclarativeSchema();
-
-        $default = $builder->build();
-        $stateless = $builder->withoutAutoCleanup()->build();
+        $default = $this->builder->build();
+        $stateless = $this->builder->withoutAutoCleanup()->build();
 
         $this->assertInstanceOf(AutoCleanupTableMaintainer::class, $default);
         $this->assertInstanceOf(DeclarativeSchemaTableMaintainer::class, $stateless);
@@ -82,9 +81,7 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
     #[Test]
     public function createsTemporaryTableWithoutForeignKeys(): void
     {
-        $maintainer = $this->objectManager->create(TableMaintainerBuilder::class)
-            ->withDeclarativeSchema()
-            ->build();
+        $maintainer = $this->builder->build();
 
         $temporaryTable = $maintainer->createTableLike('ecomdev_data_streaming_decl_index');
 
@@ -100,9 +97,7 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
     #[Test]
     public function swapsTemporaryTableIntoTarget(): void
     {
-        $maintainer = $this->objectManager->create(TableMaintainerBuilder::class)
-            ->withDeclarativeSchema()
-            ->build();
+        $maintainer = $this->builder->build();
         $temporaryTable = $maintainer->createTableLike('ecomdev_data_streaming_decl_index');
         $this->database->populateTable($temporaryTable, ['entity_id', 'website_id', 'price'], [[5, 1, '12.5000']]);
 
@@ -123,9 +118,7 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
     #[Test]
     public function rejectsUndeclaredTable(): void
     {
-        $maintainer = $this->objectManager->create(TableMaintainerBuilder::class)
-            ->withDeclarativeSchema()
-            ->build();
+        $maintainer = $this->builder->build();
 
         $this->expectExceptionObject(TableSchemaNotFoundException::notDeclared('non_existent_declared_table'));
 
