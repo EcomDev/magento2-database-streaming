@@ -16,9 +16,6 @@ namespace EcomDev\DatabaseStreaming\TableMaintainer;
 
 use Magento\Framework\App\ResourceConnection;
 
-/**
- * Low-level MySQL DDL and table naming operations backed by Magento ResourceConnection
- */
 class TableOperations
 {
     public function __construct(
@@ -29,7 +26,7 @@ class TableOperations
     public function copyTableStructure(
         string $sourceTable,
         string $targetTable,
-        string $connectionName = 'default'
+        string $connectionName
     ): void {
         $connection = $this->resourceConnection->getConnection($connectionName);
 
@@ -42,8 +39,11 @@ class TableOperations
         );
     }
 
-    public function switchTable(string $originalTable, string $newTable, string $connectionName = 'default'): void
-    {
+    public function switchTable(
+        string $originalTable,
+        string $newTable,
+        string $connectionName
+    ): void {
         $resolvedOriginal = $this->resolveTable($originalTable, $connectionName);
         $connection = $this->resourceConnection->getConnection($connectionName);
 
@@ -69,7 +69,7 @@ class TableOperations
         $this->dropTable($oldName, $connectionName);
     }
 
-    public function dropTable(string $tableName, string $connectionName = 'default'): void
+    public function dropTable(string $tableName, string $connectionName): void
     {
         $connection = $this->resourceConnection->getConnection($connectionName);
         $connection->query(
@@ -78,15 +78,15 @@ class TableOperations
         $connection->resetDdlCache($tableName);
     }
 
-    public function resolveTable(string $tableName, string $connectionName = 'default'): string
+    public function resolveTable(string $tableName, string $connectionName): string
     {
         return $this->resourceConnection->getTableName($tableName, $connectionName);
     }
 
     /**
-     * Generates a temporary table name shortened via the Magento DB adapter when exceeding identifier limits
+     * Generates a temporary table name
      */
-    public function temporaryTableName(string $baseTable, string $suffix, string $connectionName = 'default'): string
+    public function temporaryTableName(string $baseTable, string $suffix, string $connectionName): string
     {
         return $this->resourceConnection
             ->getConnection($connectionName)

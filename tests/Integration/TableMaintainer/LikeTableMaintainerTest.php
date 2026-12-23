@@ -15,8 +15,11 @@ declare(strict_types=1);
 namespace EcomDev\DatabaseStreaming\Integration\TableMaintainer;
 
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
+use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
+use EcomDev\DatabaseStreaming\TableMaintainer;
+use EcomDev\DatabaseStreaming\TableMaintainer\AutoCleanupTableMaintainer;
 use EcomDev\DatabaseStreaming\TableMaintainer\LikeTableMaintainer;
-use EcomDev\DatabaseStreaming\TableMaintainerBuilder;
+use EcomDev\DatabaseStreaming\TableMaintainer\LikeTableMaintainerBuilder;
 use EcomDev\Magento2TestEssentials\DatabaseUtility;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\DatabaseConfiguration;
@@ -38,7 +41,9 @@ class LikeTableMaintainerTest extends TestCase
 
     private SchemaUtility $schemaUtility;
 
-    private TableMaintainerBuilder $builder;
+    private LikeTableMaintainerBuilder $builder;
+
+    private TableMaintainer $maintainer;
 
     public static function setUpBeforeClass(): void
     {
@@ -52,35 +57,54 @@ class LikeTableMaintainerTest extends TestCase
 
     protected function setUp(): void
     {
+        $settings = self::$container->getConnectionSettings();
+        $deploymentConfig = DatabaseContainerFactory::deploymentConfig(self::$container)
+            ->withDatabaseConnection(
+                $settings->host,
+                $settings->user,
+                $settings->password,
+                $settings->database,
+                'sales'
+            )
+            ->withResourceConnection('sales', 'sales');
         $objectManager = ObjectManager::new()->withConfiguration(
-            DatabaseConfiguration::new(DatabaseContainerFactory::deploymentConfig(self::$container))
+            DatabaseConfiguration::new($deploymentConfig)->withSharding('sales'),
+            StreamingConfiguration::new()
         );
         $this->database = DatabaseUtility::create($objectManager);
         $this->schemaUtility = SchemaUtility::create($objectManager);
-        $this->builder = $objectManager->create(TableMaintainerBuilder::class);
+        $this->builder = $objectManager->create(LikeTableMaintainerBuilder::class);
+        $this->maintainer = $this->builder->withoutAutoCleanup()->build();
         $objectManager->get(ResourceConnection::class)
             ->getConnection()
             ->truncateTable('ecomdev_data_streaming_price_index');
     }
 
     #[Test]
-    public function builderCreatesStatelessLikeTableMaintainerWithoutAutoCleanup(): void
+    public function builderCreatesLikeTableMaintainerWithAndWithoutAutoCleanup(): void
     {
-        $maintainer = $this->builder
-            ->withDeclarativeSchema()
-            ->withoutDeclarativeSchema()
-            ->withoutAutoCleanup()
-            ->build();
+        $default = $this->builder->build();
+        $stateless = $this->builder->withoutAutoCleanup()->build();
 
-        $this->assertInstanceOf(LikeTableMaintainer::class, $maintainer);
+        $this->assertInstanceOf(AutoCleanupTableMaintainer::class, $default);
+        $this->assertInstanceOf(LikeTableMaintainer::class, $stateless);
+    }
+
+    #[Test]
+    public function doesNotDropUnswappedTablesWhenAutoCleanupDisabled(): void
+    {
+        $maintainer = $this->builder->withoutAutoCleanup()->build();
+        $abandoned = $maintainer->createTableLike('ecomdev_data_streaming_price_index');
+
+        unset($maintainer);
+
+        $this->assertTrue($this->database->isTableExists($abandoned));
     }
 
     #[Test]
     public function createsMySqlSafeTemporaryTableMatchingSourceStructure(): void
     {
-        $maintainer = $this->builder->withoutAutoCleanup()->build();
-
-        $temporaryTable = $maintainer->createTableLike('ecomdev_data_streaming_price_index');
+        $temporaryTable = $this->maintainer->createTableLike('ecomdev_data_streaming_price_index');
 
         $this->assertTrue($this->database->isTableExists($temporaryTable));
         $this->assertLessThanOrEqual(64, strlen($temporaryTable));
@@ -95,11 +119,10 @@ class LikeTableMaintainerTest extends TestCase
             self::PRICE_COLUMNS,
             [[1, 1, '10.0000', '10.0000']]
         );
-        $maintainer = $this->builder->withoutAutoCleanup()->build();
-        $temporaryTable = $maintainer->createTableLike('ecomdev_data_streaming_price_index');
+        $temporaryTable = $this->maintainer->createTableLike('ecomdev_data_streaming_price_index');
         $this->database->populateTable($temporaryTable, self::PRICE_COLUMNS, [[2, 1, '50.0000', '45.0000']]);
 
-        $maintainer->switchTable('ecomdev_data_streaming_price_index', $temporaryTable);
+        $this->maintainer->switchTable('ecomdev_data_streaming_price_index', $temporaryTable);
 
         $this->assertFalse($this->database->isTableExists($temporaryTable));
         $this->assertEquals(
@@ -115,12 +138,11 @@ class LikeTableMaintainerTest extends TestCase
     #[Test]
     public function renamesTemporaryTableDirectlyWhenTargetTableDoesNotExist(): void
     {
-        $maintainer = $this->builder->build();
         $targetTable = 'ecomdev_data_streaming_price_index_new_target';
-        $temporaryTable = $maintainer->createTableLike('ecomdev_data_streaming_price_index');
+        $temporaryTable = $this->maintainer->createTableLike('ecomdev_data_streaming_price_index');
         $this->database->populateTable($temporaryTable, self::PRICE_COLUMNS, [[9, 1, '19.0000', '17.0000']]);
 
-        $maintainer->switchTable($targetTable, $temporaryTable);
+        $this->maintainer->switchTable($targetTable, $temporaryTable);
 
         $this->assertFalse($this->database->isTableExists($temporaryTable));
         $this->assertTrue($this->database->isTableExists($targetTable));
@@ -128,5 +150,24 @@ class LikeTableMaintainerTest extends TestCase
             [[9, 1, '19.0000', '17.0000']],
             $this->database->tableData($targetTable, self::PRICE_COLUMNS, order: ['entity_id ASC'])
         );
+    }
+
+    #[Test]
+    public function dropsTable(): void
+    {
+        $temporaryTable = $this->maintainer->createTableLike('ecomdev_data_streaming_price_index');
+
+        $this->maintainer->dropTable($temporaryTable);
+
+        $this->assertFalse($this->database->isTableExists($temporaryTable));
+    }
+
+    #[Test]
+    public function operatesOnConfiguredShardedConnectionName(): void
+    {
+        $maintainer = $this->builder->withConnectionName('sales')->build();
+        $temporaryTable = $maintainer->createTableLike('ecomdev_data_streaming_price_index');
+
+        $this->assertTrue($this->database->isTableExists($temporaryTable));
     }
 }

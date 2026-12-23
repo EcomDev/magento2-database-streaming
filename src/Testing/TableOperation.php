@@ -14,16 +14,12 @@ declare(strict_types=1);
 
 namespace EcomDev\DatabaseStreaming\Testing;
 
-/**
- * Immutable value object representing a single temporary-table operation recorded on a FakeTableMaintainer
- */
 final readonly class TableOperation
 {
     private function __construct(
         public TableOperationType $type,
         public string $table,
-        public string $newTable,
-        public string $connection = 'default'
+        public string $newTable
     ) {
     }
 
@@ -37,8 +33,8 @@ final readonly class TableOperation
         return new self(TableOperationType::Switch, $table, $newTable);
     }
 
-    public function withConnection(string $connection): self
+    public static function drop(string $table): self
     {
-        return new self($this->type, $this->table, $this->newTable, $connection);
+        return new self(TableOperationType::Drop, $table, '');
     }
 }

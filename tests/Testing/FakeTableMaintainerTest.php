@@ -24,15 +24,15 @@ class FakeTableMaintainerTest extends TestCase
     {
         $maintainer = FakeTableMaintainer::new()->withTablePrefix('pref_');
 
-        $first = $maintainer->createTableLike('price_index', 'sales');
-        $second = $maintainer->createTableLike('price_index', 'sales');
+        $first = $maintainer->createTableLike('price_index');
+        $second = $maintainer->createTableLike('price_index');
 
         $this->assertSame('pref_price_index_tmp_1', $first);
         $this->assertSame('pref_price_index_tmp_2', $second);
         $this->assertEquals(
             [
-                TableOperation::create('price_index', $first)->withConnection('sales'),
-                TableOperation::create('price_index', $second)->withConnection('sales'),
+                TableOperation::create('price_index', $first),
+                TableOperation::create('price_index', $second),
             ],
             $maintainer->operations()
         );
@@ -43,13 +43,30 @@ class FakeTableMaintainerTest extends TestCase
     {
         $maintainer = FakeTableMaintainer::new();
 
-        $maintainer->switchTable('price_index', 'price_index_tmp_1', 'default');
-        $maintainer->switchTable('stock_index', 'stock_index_tmp_1', 'sales');
+        $maintainer->switchTable('price_index', 'price_index_tmp_1');
+        $maintainer->switchTable('stock_index', 'stock_index_tmp_1');
 
         $this->assertEquals(
             [
                 TableOperation::switch('price_index', 'price_index_tmp_1'),
-                TableOperation::switch('stock_index', 'stock_index_tmp_1')->withConnection('sales'),
+                TableOperation::switch('stock_index', 'stock_index_tmp_1'),
+            ],
+            $maintainer->operations()
+        );
+    }
+
+    #[Test]
+    public function recordsDropOperations(): void
+    {
+        $maintainer = FakeTableMaintainer::new();
+
+        $maintainer->dropTable('price_index_tmp_1');
+        $maintainer->dropTable('stock_index_tmp_1');
+
+        $this->assertEquals(
+            [
+                TableOperation::drop('price_index_tmp_1'),
+                TableOperation::drop('stock_index_tmp_1'),
             ],
             $maintainer->operations()
         );

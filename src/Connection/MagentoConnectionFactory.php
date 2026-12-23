@@ -31,14 +31,14 @@ class MagentoConnectionFactory
 
     public function create(
         ConnectionPool $connectionPool,
-        string $resourceName,
+        string $connectionName,
         Mysql $adapter
     ): Connection {
         return $this->objectManager->create(
             MagentoConnection::class,
             [
                 'connectionPool' => $connectionPool,
-                'resourceName' => $resourceName,
+                'connectionName' => $connectionName,
                 'adapter' => $adapter,
             ]
         );

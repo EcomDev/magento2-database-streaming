@@ -14,11 +14,9 @@ declare(strict_types=1);
 
 namespace EcomDev\DatabaseStreaming\Testing;
 
-/**
- * Operation type recorded on a FakeTableMaintainer
- */
 enum TableOperationType
 {
     case Create;
     case Switch;
+    case Drop;
 }

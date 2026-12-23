@@ -20,36 +20,31 @@ use Magento\Framework\Setup\Declaration\Schema\Db\DbSchemaWriterInterface;
 use Magento\Framework\Setup\Declaration\Schema\Db\DefinitionAggregator;
 use Magento\Framework\Setup\Declaration\Schema\Db\StatementAggregatorFactory;
 use Magento\Framework\Setup\Declaration\Schema\Dto\Constraints\Reference;
-use Magento\Framework\Setup\Declaration\Schema\Dto\Schema;
 use Magento\Framework\Setup\Declaration\Schema\Dto\Table;
 use Magento\Framework\Setup\Declaration\Schema\SchemaConfigInterface;
 
-/**
- * Stateless TableMaintainer creating temporary tables from Magento's db_schema.xml declarations (without FKs)
- */
 class DeclarativeSchemaTableMaintainer implements TableMaintainer
 {
-    private ?Schema $declarationSchema = null;
-
     public function __construct(
         private readonly SchemaConfigInterface $schemaConfig,
         private readonly DbSchemaWriterInterface $schemaWriter,
         private readonly StatementAggregatorFactory $aggregatorFactory,
         private readonly DefinitionAggregator $definitionBuilder,
-        private readonly TableOperations $tableOperations
+        private readonly TableOperations $tableOperations,
+        private readonly string $connectionName
     ) {
     }
 
-    public function createTableLike(string $originalTable, string $connectionName = 'default'): string
+    public function createTableLike(string $originalTable): string
     {
-        $schemaTable = $this->declarationSchema()->getTableByName($originalTable);
+        $schemaTable = $this->schemaConfig->getDeclarationConfig()->getTableByName($originalTable);
 
         if (!$schemaTable instanceof Table) {
             throw TableSchemaNotFoundException::notDeclared($originalTable);
         }
 
-        $resolvedOriginal = $this->tableOperations->resolveTable($originalTable, $connectionName);
-        $newTable = $this->tableOperations->temporaryTableName($resolvedOriginal, 'tmp', $connectionName);
+        $resolvedOriginal = $this->tableOperations->resolveTable($originalTable, $this->connectionName);
+        $newTable = $this->tableOperations->temporaryTableName($resolvedOriginal, 'tmp', $this->connectionName);
 
         $constraints = array_filter(
             $schemaTable->getConstraints(),
@@ -66,7 +61,7 @@ class DeclarativeSchemaTableMaintainer implements TableMaintainer
             [
                 $this->schemaWriter->createTable(
                     $newTable,
-                    $connectionName,
+                    $this->connectionName,
                     $definitions,
                     $schemaTable->getDiffSensitiveParams()
                 ),
@@ -78,13 +73,13 @@ class DeclarativeSchemaTableMaintainer implements TableMaintainer
         return $newTable;
     }
 
-    public function switchTable(string $originalTable, string $newTable, string $connectionName = 'default'): void
+    public function switchTable(string $originalTable, string $newTable): void
     {
-        $this->tableOperations->switchTable($originalTable, $newTable, $connectionName);
+        $this->tableOperations->switchTable($originalTable, $newTable, $this->connectionName);
     }
 
-    private function declarationSchema(): Schema
+    public function dropTable(string $tableName): void
     {
-        return $this->declarationSchema ??= $this->schemaConfig->getDeclarationConfig();
+        $this->tableOperations->dropTable($tableName, $this->connectionName);
     }
 }

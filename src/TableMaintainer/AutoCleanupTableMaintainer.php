@@ -16,44 +16,44 @@ namespace EcomDev\DatabaseStreaming\TableMaintainer;
 
 use EcomDev\DatabaseStreaming\TableMaintainer;
 
-/**
- * Decorator that tracks created temporary tables and drops unswapped ones on cleanup or destruction
- */
 class AutoCleanupTableMaintainer implements TableMaintainer
 {
     /**
-     * Created temporary tables tracked per connection name
+     * Created temporary tables tracked for automatic cleanup
      *
-     * @var array<string, array<string, true>>
+     * @var array<string, true>
      */
     private array $createdTables = [];
 
     public function __construct(
-        private readonly TableMaintainer $inner,
-        private readonly TableOperations $tableOperations
+        private readonly TableMaintainer $inner
     ) {
     }
 
-    public function createTableLike(string $originalTable, string $connectionName = 'default'): string
+    public function createTableLike(string $originalTable): string
     {
-        $newTable = $this->inner->createTableLike($originalTable, $connectionName);
-        $this->createdTables[$connectionName][$newTable] = true;
+        $newTable = $this->inner->createTableLike($originalTable);
+        $this->createdTables[$newTable] = true;
 
         return $newTable;
     }
 
-    public function switchTable(string $originalTable, string $newTable, string $connectionName = 'default'): void
+    public function switchTable(string $originalTable, string $newTable): void
     {
-        unset($this->createdTables[$connectionName][$newTable]);
-        $this->inner->switchTable($originalTable, $newTable, $connectionName);
+        $this->inner->switchTable($originalTable, $newTable);
+        unset($this->createdTables[$newTable]);
     }
 
-    public function cleanup(): void
+    public function dropTable(string $tableName): void
     {
-        foreach ($this->createdTables as $connectionName => $tables) {
-            foreach (array_keys($tables) as $table) {
-                $this->tableOperations->dropTable($table, $connectionName);
-            }
+        unset($this->createdTables[$tableName]);
+        $this->inner->dropTable($tableName);
+    }
+
+    private function cleanup(): void
+    {
+        foreach (array_keys($this->createdTables) as $table) {
+            $this->inner->dropTable($table);
         }
 
         $this->createdTables = [];

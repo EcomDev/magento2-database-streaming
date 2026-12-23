@@ -30,6 +30,7 @@ use EcomDev\DatabaseStreaming\Testing\FakeConnection;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\DatabaseConfiguration;
 use EcomDev\TestContainers\MagentoData\DbContainer;
+use Magento\Framework\App\ResourceConnection;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -125,10 +126,10 @@ class MagentoConnectionPoolTest extends TestCase
     }
 
     #[Test]
-    public function createsSeparatePoolsForShardedResourceNames(): void
+    public function createsSeparatePoolsForShardedConnectionNames(): void
     {
-        $defaultPool = $this->createPool(resourceName: 'default', maxIdleConnections: 2);
-        $salesPool = $this->createPool(resourceName: 'sales', maxIdleConnections: 2);
+        $defaultPool = $this->createPool(connectionName: 'default', maxIdleConnections: 2);
+        $salesPool = $this->createPool(connectionName: 'sales', maxIdleConnections: 2);
         $defaultConnection = $defaultPool->acquire();
         $salesConnection = $salesPool->acquire();
         $defaultId = $this->connectionId($defaultConnection);
@@ -202,13 +203,19 @@ class MagentoConnectionPoolTest extends TestCase
     {
         $this->expectExceptionObject(InvalidPoolCapacityException::negativeMaxIdleConnections(-1));
 
-        $this->objectManager->create(MagentoConnectionPool::class, ['maxIdleConnections' => -1]);
+        $this->objectManager->create(
+            MagentoConnectionPool::class,
+            [
+                'connectionName' => ResourceConnection::DEFAULT_CONNECTION,
+                'maxIdleConnections' => -1,
+            ]
+        );
     }
 
     #[Test]
     public function throwsWhenConnectionConfigurationIsMissing(): void
     {
-        $pool = $this->createPool(resourceName: 'missing');
+        $pool = $this->createPool(connectionName: 'missing');
 
         $this->expectExceptionObject(ConnectionConfigurationNotFoundException::forConnection('missing'));
 
@@ -265,10 +272,10 @@ class MagentoConnectionPoolTest extends TestCase
     }
 
     #[Test]
-    public function builderCreatesIsolatedPoolConfiguredWithResourceNameAndMaxIdleConnections(): void
+    public function builderCreatesIsolatedPoolConfiguredWithConnectionNameAndMaxIdleConnections(): void
     {
         $pool = $this->objectManager->create(ConnectionPoolBuilder::class)
-            ->withResourceName('sales')
+            ->withConnectionName('sales')
             ->withMaxIdleConnections(1)
             ->build();
         $first = $pool->acquire();
@@ -285,12 +292,12 @@ class MagentoConnectionPoolTest extends TestCase
         return (int)$connection->prepare('SELECT CONNECTION_ID()')->executeQuery()->fetch();
     }
 
-    private function createPool(string $resourceName = 'default', int $maxIdleConnections = 10): MagentoConnectionPool
+    private function createPool(string $connectionName = 'default', int $maxIdleConnections = 10): MagentoConnectionPool
     {
         return $this->objectManager->create(
             MagentoConnectionPool::class,
             [
-                'resourceName' => $resourceName,
+                'connectionName' => $connectionName,
                 'maxIdleConnections' => $maxIdleConnections,
             ]
         );

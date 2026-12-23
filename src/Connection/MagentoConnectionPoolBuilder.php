@@ -14,9 +14,9 @@ declare(strict_types=1);
 
 namespace EcomDev\DatabaseStreaming\Connection;
 
-use EcomDev\DatabaseStreaming\ConnectionPool;
 use EcomDev\DatabaseStreaming\ConnectionPoolBuilder;
 use EcomDev\DatabaseStreaming\Exception\InvalidPoolCapacityException;
+use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\ObjectManagerInterface;
 
 /**
@@ -26,7 +26,7 @@ class MagentoConnectionPoolBuilder implements ConnectionPoolBuilder
 {
     private const int DEFAULT_MAX_IDLE_CONNECTIONS = 10;
 
-    private string $resourceName = 'default';
+    private string $connectionName = ResourceConnection::DEFAULT_CONNECTION;
 
     private int $maxIdleConnections = self::DEFAULT_MAX_IDLE_CONNECTIONS;
 
@@ -35,10 +35,10 @@ class MagentoConnectionPoolBuilder implements ConnectionPoolBuilder
     ) {
     }
 
-    public function withResourceName(string $resourceName): self
+    public function withConnectionName(string $connectionName): self
     {
         $builder = clone $this;
-        $builder->resourceName = $resourceName;
+        $builder->connectionName = $connectionName;
 
         return $builder;
     }
@@ -53,12 +53,12 @@ class MagentoConnectionPoolBuilder implements ConnectionPoolBuilder
         return $builder;
     }
 
-    public function build(): ConnectionPool
+    public function build(): MagentoConnectionPool
     {
         return $this->objectManager->create(
             MagentoConnectionPool::class,
             [
-                'resourceName' => $this->resourceName,
+                'connectionName' => $this->connectionName,
                 'maxIdleConnections' => $this->maxIdleConnections,
             ]
         );

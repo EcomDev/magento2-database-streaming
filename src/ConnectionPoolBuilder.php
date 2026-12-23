@@ -15,11 +15,11 @@ declare(strict_types=1);
 namespace EcomDev\DatabaseStreaming;
 
 /**
- * Immutable fluent builder for creating locally-scoped ConnectionPool instances
+ * Immutable fluent builder for creating ConnectionPool instances
  */
 interface ConnectionPoolBuilder
 {
-    public function withResourceName(string $resourceName): self;
+    public function withConnectionName(string $connectionName): self;
 
     public function withMaxIdleConnections(int $maxIdleConnections): self;
 

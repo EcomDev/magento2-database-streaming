@@ -14,12 +14,11 @@ declare(strict_types=1);
 
 namespace EcomDev\DatabaseStreaming;
 
-/**
- * Manages temporary table creation and atomic table swaps
- */
 interface TableMaintainer
 {
-    public function createTableLike(string $originalTable, string $connectionName = 'default'): string;
+    public function createTableLike(string $originalTable): string;
 
-    public function switchTable(string $originalTable, string $newTable, string $connectionName = 'default'): void;
+    public function switchTable(string $originalTable, string $newTable): void;
+
+    public function dropTable(string $tableName): void;
 }

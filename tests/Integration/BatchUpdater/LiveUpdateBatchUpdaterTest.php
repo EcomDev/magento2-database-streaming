@@ -18,6 +18,7 @@ use Closure;
 use EcomDev\DatabaseStreaming\BatchUpdater\LiveUpdateBatchUpdater;
 use EcomDev\DatabaseStreaming\BatchUpdaterBuilder;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPool;
+use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPoolBuilder;
 use EcomDev\DatabaseStreaming\Exception\InvalidBatchSizeException;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
@@ -81,7 +82,7 @@ class LiveUpdateBatchUpdaterTest extends TestCase
             self::INITIAL_ROWS
         );
 
-        $this->pool = $this->objectManager->create(MagentoConnectionPool::class);
+        $this->pool = $this->objectManager->create(MagentoConnectionPoolBuilder::class)->build();
         $this->builder = $this->objectManager->create(BatchUpdaterBuilder::class)
             ->withTable('ecomdev_data_streaming_price_index')
             ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])

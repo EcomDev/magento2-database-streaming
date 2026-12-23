@@ -18,6 +18,7 @@ use Closure;
 use EcomDev\DatabaseStreaming\BatchUpdaterBuilder;
 use EcomDev\DatabaseStreaming\Connection;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPool;
+use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPoolBuilder;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
 use EcomDev\DatabaseStreaming\Testing\ConnectionEvent;
@@ -69,7 +70,7 @@ class FastInsertBatchUpdaterTest extends TestCase
             ->getConnection()
             ->truncateTable('ecomdev_data_streaming_price_index');
 
-        $this->pool = $this->objectManager->create(MagentoConnectionPool::class);
+        $this->pool = $this->objectManager->create(MagentoConnectionPoolBuilder::class)->build();
         $this->builder = $this->objectManager->create(BatchUpdaterBuilder::class)
             ->withTable('ecomdev_data_streaming_price_index')
             ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])

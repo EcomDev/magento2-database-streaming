@@ -17,6 +17,7 @@ namespace EcomDev\DatabaseStreaming\Integration\BatchUpdater;
 use EcomDev\DatabaseStreaming\BatchUpdater\DefaultBatchUpdater;
 use EcomDev\DatabaseStreaming\BatchUpdaterBuilder;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPool;
+use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPoolBuilder;
 use EcomDev\DatabaseStreaming\Exception\ActiveReaderException;
 use EcomDev\DatabaseStreaming\Exception\EmptyIdentifierException;
 use EcomDev\DatabaseStreaming\Exception\InvalidBatchSizeException;
@@ -70,7 +71,7 @@ class DefaultBatchUpdaterTest extends TestCase
             ->getConnection()
             ->truncateTable('ecomdev_data_streaming_price_index');
 
-        $this->pool = $this->objectManager->create(MagentoConnectionPool::class);
+        $this->pool = $this->objectManager->create(MagentoConnectionPoolBuilder::class)->build();
         $this->builder = $this->objectManager->create(BatchUpdaterBuilder::class)
             ->withTable('ecomdev_data_streaming_price_index')
             ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])

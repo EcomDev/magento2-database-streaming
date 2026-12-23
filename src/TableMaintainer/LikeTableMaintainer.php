@@ -16,27 +16,30 @@ namespace EcomDev\DatabaseStreaming\TableMaintainer;
 
 use EcomDev\DatabaseStreaming\TableMaintainer;
 
-/**
- * Stateless TableMaintainer creating temporary tables via MySQL CREATE TABLE ... LIKE ...
- */
 class LikeTableMaintainer implements TableMaintainer
 {
     public function __construct(
-        private readonly TableOperations $tableOperations
+        private readonly TableOperations $tableOperations,
+        private readonly string $connectionName
     ) {
     }
 
-    public function createTableLike(string $originalTable, string $connectionName = 'default'): string
+    public function createTableLike(string $originalTable): string
     {
-        $resolvedOriginal = $this->tableOperations->resolveTable($originalTable, $connectionName);
-        $newTable = $this->tableOperations->temporaryTableName($resolvedOriginal, 'tmp', $connectionName);
-        $this->tableOperations->copyTableStructure($resolvedOriginal, $newTable, $connectionName);
+        $resolvedOriginal = $this->tableOperations->resolveTable($originalTable, $this->connectionName);
+        $newTable = $this->tableOperations->temporaryTableName($resolvedOriginal, 'tmp', $this->connectionName);
+        $this->tableOperations->copyTableStructure($resolvedOriginal, $newTable, $this->connectionName);
 
         return $newTable;
     }
 
-    public function switchTable(string $originalTable, string $newTable, string $connectionName = 'default'): void
+    public function switchTable(string $originalTable, string $newTable): void
     {
-        $this->tableOperations->switchTable($originalTable, $newTable, $connectionName);
+        $this->tableOperations->switchTable($originalTable, $newTable, $this->connectionName);
+    }
+
+    public function dropTable(string $tableName): void
+    {
+        $this->tableOperations->dropTable($tableName, $this->connectionName);
     }
 }

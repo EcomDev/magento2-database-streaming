@@ -41,7 +41,7 @@ class MagentoConnection implements Connection
         private readonly ResourceConnection $resourceConnection,
         private readonly PdoFactory $pdoFactory,
         private readonly IdentifierQuoter $identifierQuoter,
-        private readonly string $resourceName,
+        private readonly string $connectionName,
         private ?Mysql $adapter
     ) {
         $this->activeResults = new ActiveResultTracker();
@@ -142,7 +142,7 @@ class MagentoConnection implements Connection
 
     public function tableName(string $tableName): string
     {
-        return $this->resourceConnection->getTableName($tableName, $this->resourceName);
+        return $this->resourceConnection->getTableName($tableName, $this->connectionName);
     }
 
     /**

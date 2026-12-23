@@ -16,9 +16,6 @@ namespace EcomDev\DatabaseStreaming\Testing;
 
 use EcomDev\DatabaseStreaming\TableMaintainer;
 
-/**
- * In-memory fake TableMaintainer recording create and switch operations for unit tests
- */
 final class FakeTableMaintainer implements TableMaintainer
 {
     private int $counter = 0;
@@ -58,17 +55,22 @@ final class FakeTableMaintainer implements TableMaintainer
         return $this->operations;
     }
 
-    public function createTableLike(string $originalTable, string $connectionName = 'default'): string
+    public function createTableLike(string $originalTable): string
     {
         $this->counter++;
         $newTable = sprintf('%s%s_tmp_%d', $this->prefix, $originalTable, $this->counter);
-        $this->operations[] = TableOperation::create($originalTable, $newTable)->withConnection($connectionName);
+        $this->operations[] = TableOperation::create($originalTable, $newTable);
 
         return $newTable;
     }
 
-    public function switchTable(string $originalTable, string $newTable, string $connectionName = 'default'): void
+    public function switchTable(string $originalTable, string $newTable): void
     {
-        $this->operations[] = TableOperation::switch($originalTable, $newTable)->withConnection($connectionName);
+        $this->operations[] = TableOperation::switch($originalTable, $newTable);
+    }
+
+    public function dropTable(string $tableName): void
+    {
+        $this->operations[] = TableOperation::drop($tableName);
     }
 }

@@ -16,9 +16,11 @@ namespace EcomDev\DatabaseStreaming\Integration\TableMaintainer;
 
 use EcomDev\DatabaseStreaming\Exception\TableSchemaNotFoundException;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
+use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
+use EcomDev\DatabaseStreaming\TableMaintainer;
 use EcomDev\DatabaseStreaming\TableMaintainer\AutoCleanupTableMaintainer;
 use EcomDev\DatabaseStreaming\TableMaintainer\DeclarativeSchemaTableMaintainer;
-use EcomDev\DatabaseStreaming\TableMaintainerBuilder;
+use EcomDev\DatabaseStreaming\TableMaintainer\DeclarativeSchemaTableMaintainerBuilder;
 use EcomDev\Magento2TestEssentials\DatabaseUtility;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\DatabaseConfiguration;
@@ -40,7 +42,9 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
 
     private SchemaUtility $schemaUtility;
 
-    private TableMaintainerBuilder $builder;
+    private DeclarativeSchemaTableMaintainerBuilder $builder;
+
+    private TableMaintainer $maintainer;
 
     public static function setUpBeforeClass(): void
     {
@@ -55,17 +59,29 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
     protected function setUp(): void
     {
         $declarativeXml = (string)file_get_contents(__DIR__ . '/../schema/declarative_schema.xml');
+        $settings = self::$container->getConnectionSettings();
+        $deploymentConfig = DatabaseContainerFactory::deploymentConfig(self::$container)
+            ->withDatabaseConnection(
+                $settings->host,
+                $settings->user,
+                $settings->password,
+                $settings->database,
+                'sales'
+            )
+            ->withResourceConnection('sales', 'sales');
 
         $objectManager = ObjectManager::new()
             ->withObject(FileResolverInterface::class, new FileContentResolver([$declarativeXml]))
             ->withConfiguration(
-                DatabaseConfiguration::new(DatabaseContainerFactory::deploymentConfig(self::$container)),
-                SchemaConfiguration::new()
+                DatabaseConfiguration::new($deploymentConfig)->withSharding('sales'),
+                SchemaConfiguration::new(),
+                StreamingConfiguration::new()
             );
 
         $this->database = DatabaseUtility::create($objectManager);
         $this->schemaUtility = SchemaUtility::create($objectManager);
-        $this->builder = $objectManager->create(TableMaintainerBuilder::class)->withDeclarativeSchema();
+        $this->builder = $objectManager->create(DeclarativeSchemaTableMaintainerBuilder::class);
+        $this->maintainer = $this->builder->withoutAutoCleanup()->build();
     }
 
     #[Test]
@@ -81,9 +97,7 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
     #[Test]
     public function createsTemporaryTableWithoutForeignKeys(): void
     {
-        $maintainer = $this->builder->build();
-
-        $temporaryTable = $maintainer->createTableLike('ecomdev_data_streaming_decl_index');
+        $temporaryTable = $this->maintainer->createTableLike('ecomdev_data_streaming_decl_index');
 
         $this->assertTrue($this->database->isTableExists($temporaryTable));
         $this->assertArrayHasKey('price', $this->schemaUtility->tableColumns($temporaryTable));
@@ -97,11 +111,10 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
     #[Test]
     public function swapsTemporaryTableIntoTarget(): void
     {
-        $maintainer = $this->builder->build();
-        $temporaryTable = $maintainer->createTableLike('ecomdev_data_streaming_decl_index');
+        $temporaryTable = $this->maintainer->createTableLike('ecomdev_data_streaming_decl_index');
         $this->database->populateTable($temporaryTable, ['entity_id', 'website_id', 'price'], [[5, 1, '12.5000']]);
 
-        $maintainer->switchTable('ecomdev_data_streaming_decl_index', $temporaryTable);
+        $this->maintainer->switchTable('ecomdev_data_streaming_decl_index', $temporaryTable);
 
         $this->assertFalse($this->database->isTableExists($temporaryTable));
         $this->assertTrue($this->database->isTableExists('ecomdev_data_streaming_decl_index'));
@@ -116,12 +129,29 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
     }
 
     #[Test]
+    public function dropsTable(): void
+    {
+        $temporaryTable = $this->maintainer->createTableLike('ecomdev_data_streaming_decl_index');
+
+        $this->maintainer->dropTable($temporaryTable);
+
+        $this->assertFalse($this->database->isTableExists($temporaryTable));
+    }
+
+    #[Test]
+    public function operatesOnConfiguredShardedConnectionName(): void
+    {
+        $maintainer = $this->builder->withConnectionName('sales')->build();
+        $temporaryTable = $maintainer->createTableLike('ecomdev_data_streaming_decl_index');
+
+        $this->assertTrue($this->database->isTableExists($temporaryTable));
+    }
+
+    #[Test]
     public function rejectsUndeclaredTable(): void
     {
-        $maintainer = $this->builder->build();
-
         $this->expectExceptionObject(TableSchemaNotFoundException::notDeclared('non_existent_declared_table'));
 
-        $maintainer->createTableLike('non_existent_declared_table');
+        $this->maintainer->createTableLike('non_existent_declared_table');
     }
 }

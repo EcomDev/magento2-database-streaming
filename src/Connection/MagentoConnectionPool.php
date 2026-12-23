@@ -40,7 +40,7 @@ class MagentoConnectionPool implements ConnectionPool
         private readonly ConnectionFactoryInterface $connectionFactory,
         private readonly DeploymentConfig $deploymentConfig,
         private readonly MagentoConnectionFactory $leaseFactory,
-        private readonly string $resourceName = 'default',
+        private readonly string $connectionName,
         private readonly int $maxIdleConnections = 10
     ) {
         InvalidPoolCapacityException::assertNonNegative($this->maxIdleConnections);
@@ -48,10 +48,10 @@ class MagentoConnectionPool implements ConnectionPool
 
     public function acquire(): Connection
     {
-        $mappedName = $this->resourceConfig->getConnectionName($this->resourceName);
+        $mappedName = $this->resourceConfig->getConnectionName($this->connectionName);
         $adapter = $this->acquireAdapter($mappedName);
 
-        return $this->leaseFactory->create($this, $this->resourceName, $adapter);
+        return $this->leaseFactory->create($this, $this->connectionName, $adapter);
     }
 
     public function release(Connection $connection): void
