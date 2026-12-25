@@ -21,6 +21,8 @@ use EcomDev\DatabaseStreaming\Connection\PdoFactory;
 use EcomDev\DatabaseStreaming\ConnectionPoolBuilder;
 use EcomDev\DatabaseStreaming\SqlGenerator\DeleteIn;
 use EcomDev\DatabaseStreaming\SqlGenerator\InsertOnDuplicate;
+use EcomDev\DatabaseStreaming\SqlGenerator\SelectBetween;
+use EcomDev\DatabaseStreaming\SqlGenerator\SelectIn;
 use EcomDev\DatabaseStreaming\TableMaintainer\TableOperations;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\Configuration;
@@ -55,6 +57,8 @@ final readonly class StreamingConfiguration implements Configuration
             ->withAutowire(BatchReaderFactory::class)
             ->withAutowire(DeleteIn::class)
             ->withAutowire(InsertOnDuplicate::class)
+            ->withAutowire(SelectBetween::class)
+            ->withAutowire(SelectIn::class)
             ->withAutowire(TableOperations::class);
     }
 }
