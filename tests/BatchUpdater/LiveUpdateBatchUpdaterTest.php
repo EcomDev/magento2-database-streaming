@@ -12,15 +12,14 @@
 
 declare(strict_types=1);
 
-namespace EcomDev\DatabaseStreaming\Integration\BatchUpdater;
+namespace EcomDev\DatabaseStreaming\BatchUpdater;
 
 use Closure;
-use EcomDev\DatabaseStreaming\BatchUpdater\LiveUpdateBatchUpdater;
 use EcomDev\DatabaseStreaming\BatchUpdaterBuilder;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPool;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPoolBuilder;
+use EcomDev\DatabaseStreaming\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\Exception\InvalidBatchSizeException;
-use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
 use EcomDev\Magento2TestEssentials\DatabaseUtility;
 use EcomDev\Magento2TestEssentials\ObjectManager;

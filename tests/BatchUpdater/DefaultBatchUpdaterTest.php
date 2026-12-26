@@ -12,17 +12,16 @@
 
 declare(strict_types=1);
 
-namespace EcomDev\DatabaseStreaming\Integration\BatchUpdater;
+namespace EcomDev\DatabaseStreaming\BatchUpdater;
 
-use EcomDev\DatabaseStreaming\BatchUpdater\DefaultBatchUpdater;
 use EcomDev\DatabaseStreaming\BatchUpdaterBuilder;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPool;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPoolBuilder;
+use EcomDev\DatabaseStreaming\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\Exception\ActiveReaderException;
 use EcomDev\DatabaseStreaming\Exception\EmptyIdentifierException;
 use EcomDev\DatabaseStreaming\Exception\InvalidBatchSizeException;
 use EcomDev\DatabaseStreaming\Exception\RowColumnMismatchException;
-use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
 use EcomDev\DatabaseStreaming\QueryResult;
 use EcomDev\Magento2TestEssentials\Database\TableDiff;

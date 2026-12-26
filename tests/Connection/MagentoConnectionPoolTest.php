@@ -12,18 +12,17 @@
 
 declare(strict_types=1);
 
-namespace EcomDev\DatabaseStreaming\Integration\Connection;
+namespace EcomDev\DatabaseStreaming\Connection;
 
 use EcomDev\DatabaseStreaming\BatchUpdater\Reader\BatchReaderFactory;
 use EcomDev\DatabaseStreaming\Connection;
-use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPool;
 use EcomDev\DatabaseStreaming\ConnectionPoolBuilder;
+use EcomDev\DatabaseStreaming\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\Exception\ActiveReaderException;
 use EcomDev\DatabaseStreaming\Exception\ConnectionConfigurationNotFoundException;
 use EcomDev\DatabaseStreaming\Exception\ConnectionReleasedException;
 use EcomDev\DatabaseStreaming\Exception\InvalidPoolCapacityException;
 use EcomDev\DatabaseStreaming\Exception\OpenTransactionException;
-use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
 use EcomDev\DatabaseStreaming\QueryResult;
 use EcomDev\Magento2TestEssentials\ObjectManager;

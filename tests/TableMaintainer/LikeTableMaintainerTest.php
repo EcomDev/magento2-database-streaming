@@ -12,14 +12,11 @@
 
 declare(strict_types=1);
 
-namespace EcomDev\DatabaseStreaming\Integration\TableMaintainer;
+namespace EcomDev\DatabaseStreaming\TableMaintainer;
 
-use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
+use EcomDev\DatabaseStreaming\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
 use EcomDev\DatabaseStreaming\TableMaintainer;
-use EcomDev\DatabaseStreaming\TableMaintainer\AutoCleanupTableMaintainer;
-use EcomDev\DatabaseStreaming\TableMaintainer\LikeTableMaintainer;
-use EcomDev\DatabaseStreaming\TableMaintainer\LikeTableMaintainerBuilder;
 use EcomDev\Magento2TestEssentials\DatabaseUtility;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\DatabaseConfiguration;

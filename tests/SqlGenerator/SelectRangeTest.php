@@ -12,17 +12,15 @@
 
 declare(strict_types=1);
 
-namespace EcomDev\DatabaseStreaming\Integration\SqlGenerator;
+namespace EcomDev\DatabaseStreaming\SqlGenerator;
 
 use EcomDev\DatabaseStreaming\Connection;
 use EcomDev\DatabaseStreaming\ConnectionPool;
 use EcomDev\DatabaseStreaming\ConnectionPoolBuilder;
+use EcomDev\DatabaseStreaming\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\Exception\EmptyIdentifierException;
 use EcomDev\DatabaseStreaming\Exception\InvalidBatchSizeException;
-use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
-use EcomDev\DatabaseStreaming\SqlGenerator\IdentifierQuoter;
-use EcomDev\DatabaseStreaming\SqlGenerator\SelectRange;
 use EcomDev\Magento2TestEssentials\DatabaseUtility;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\DatabaseConfiguration;

@@ -12,7 +12,7 @@
 
 declare(strict_types=1);
 
-namespace EcomDev\DatabaseStreaming\Integration;
+namespace EcomDev\DatabaseStreaming;
 
 use EcomDev\Magento2TestEssentials\DeploymentConfig;
 use EcomDev\Magento2TestEssentials\ObjectManager;
@@ -33,7 +33,7 @@ final readonly class DatabaseContainerFactory
             ObjectManager::new()->withConfiguration(
                 DatabaseConfiguration::new(self::deploymentConfig($container))
             )
-        )->applySchemaFile(__DIR__ . '/schema/db_schema.xml');
+        )->applySchemaFile(__DIR__ . '/fixtures/db_schema.xml');
 
         return $container;
     }

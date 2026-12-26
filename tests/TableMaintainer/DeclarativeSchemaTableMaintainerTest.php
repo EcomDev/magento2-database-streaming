@@ -12,15 +12,12 @@
 
 declare(strict_types=1);
 
-namespace EcomDev\DatabaseStreaming\Integration\TableMaintainer;
+namespace EcomDev\DatabaseStreaming\TableMaintainer;
 
+use EcomDev\DatabaseStreaming\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\Exception\TableSchemaNotFoundException;
-use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
 use EcomDev\DatabaseStreaming\TableMaintainer;
-use EcomDev\DatabaseStreaming\TableMaintainer\AutoCleanupTableMaintainer;
-use EcomDev\DatabaseStreaming\TableMaintainer\DeclarativeSchemaTableMaintainer;
-use EcomDev\DatabaseStreaming\TableMaintainer\DeclarativeSchemaTableMaintainerBuilder;
 use EcomDev\Magento2TestEssentials\DatabaseUtility;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\DatabaseConfiguration;
@@ -58,7 +55,7 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
 
     protected function setUp(): void
     {
-        $declarativeXml = (string)file_get_contents(__DIR__ . '/../schema/declarative_schema.xml');
+        $declarativeXml = (string)file_get_contents(__DIR__ . '/../fixtures/declarative_schema.xml');
         $settings = self::$container->getConnectionSettings();
         $deploymentConfig = DatabaseContainerFactory::deploymentConfig(self::$container)
             ->withDatabaseConnection(

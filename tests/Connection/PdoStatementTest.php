@@ -12,14 +12,14 @@
 
 declare(strict_types=1);
 
-namespace EcomDev\DatabaseStreaming\Integration\Connection;
+namespace EcomDev\DatabaseStreaming\Connection;
 
 use EcomDev\DatabaseStreaming\Connection;
 use EcomDev\DatabaseStreaming\ConnectionPool;
 use EcomDev\DatabaseStreaming\ConnectionPoolBuilder;
+use EcomDev\DatabaseStreaming\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\Exception\ActiveReaderException;
 use EcomDev\DatabaseStreaming\Exception\StatementPaddingException;
-use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
 use EcomDev\DatabaseStreaming\QueryResult;
 use EcomDev\DatabaseStreaming\SqlGenerator\IdentifierQuoter;
