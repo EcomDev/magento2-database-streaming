@@ -22,6 +22,9 @@ use EcomDev\DatabaseStreaming\Exception\StatementPaddingException;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
 use EcomDev\DatabaseStreaming\QueryResult;
+use EcomDev\DatabaseStreaming\SqlGenerator\IdentifierQuoter;
+use EcomDev\DatabaseStreaming\SqlGenerator\SelectBetween;
+use EcomDev\DatabaseStreaming\SqlGenerator\SelectIn;
 use EcomDev\Magento2TestEssentials\DatabaseUtility;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\DatabaseConfiguration;
@@ -40,6 +43,10 @@ class PdoStatementTest extends TestCase
     private ConnectionPool $connectionPool;
 
     private Connection $connection;
+
+    private SelectIn $selectIn;
+
+    private SelectBetween $selectBetween;
 
     public static function setUpBeforeClass(): void
     {
@@ -74,6 +81,9 @@ class PdoStatementTest extends TestCase
 
         $this->connectionPool = $objectManager->create(ConnectionPoolBuilder::class)->build();
         $this->connection = $this->connectionPool->acquire();
+        $quoter = new IdentifierQuoter();
+        $this->selectIn = new SelectIn($quoter);
+        $this->selectBetween = new SelectBetween($quoter);
     }
 
     protected function tearDown(): void
@@ -115,11 +125,11 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function executesPaddedInQueryWithStrictIntParameters(): void
     {
-        $statement = $this->connection->prepareSelect(
-            $this->connection->selectIn('entity_id', 4)
-                ->from($this->connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
-                ->order('entity_id ASC')
-        )->withPadding(4);
+        $baseSelect = $this->connection->select()
+            ->from($this->connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
+            ->order('entity_id ASC');
+        $statement = $this->connection->prepareSelect($this->selectIn->apply($baseSelect, 'entity_id', 4))
+            ->withPadding(4);
 
         $rows = $this->fetchAllAssoc($statement->executeQuery([20, 30]));
 
@@ -133,13 +143,12 @@ class PdoStatementTest extends TestCase
     }
 
     #[Test]
-    public function executesSelectRangeQueryWithInclusiveBounds(): void
+    public function executesSelectBetweenQueryWithInclusiveBounds(): void
     {
-        $statement = $this->connection->prepareSelect(
-            $this->connection->selectRange('e.entity_id')
-                ->from(['e' => $this->connection->tableName('ecomdev_data_streaming_entity')], ['entity_id', 'sku'])
-                ->order('e.entity_id ASC')
-        );
+        $baseSelect = $this->connection->select()
+            ->from(['e' => $this->connection->tableName('ecomdev_data_streaming_entity')], ['entity_id', 'sku'])
+            ->order('e.entity_id ASC');
+        $statement = $this->connection->prepareSelect($this->selectBetween->apply($baseSelect, 'e.entity_id'));
 
         $rows = $this->fetchAllAssoc($statement->executeQuery([20, 30]));
 
@@ -155,11 +164,10 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function throwsWhenReExecutingStatementWhileResultIsOpen(): void
     {
-        $statement = $this->connection->prepareSelect(
-            $this->connection->selectIn('entity_id', 2)
-                ->from($this->connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
-                ->order('entity_id ASC')
-        );
+        $baseSelect = $this->connection->select()
+            ->from($this->connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
+            ->order('entity_id ASC');
+        $statement = $this->connection->prepareSelect($this->selectIn->apply($baseSelect, 'entity_id', 2));
         $openResult = $statement->executeQuery([10, 20]);
         $openResult->fetchAssoc();
 
@@ -209,11 +217,10 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function allowsReExecutionAfterPreviousResultIsClosed(): void
     {
-        $statement = $this->connection->prepareSelect(
-            $this->connection->selectIn('entity_id', 2)
-                ->from($this->connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
-                ->order('entity_id ASC')
-        );
+        $baseSelect = $this->connection->select()
+            ->from($this->connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
+            ->order('entity_id ASC');
+        $statement = $this->connection->prepareSelect($this->selectIn->apply($baseSelect, 'entity_id', 2));
         $partialResult = $statement->executeQuery([10, 20]);
         $partialResult->fetchAssoc();
         $partialResult->close();

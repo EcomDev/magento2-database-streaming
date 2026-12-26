@@ -19,12 +19,6 @@ use EcomDev\DatabaseStreaming\Connection;
 use EcomDev\DatabaseStreaming\Statement;
 use Magento\Framework\DB\Select;
 
-/**
- * Non-owning connection view over a BatchUpdater connection that pauses writes during active reads
- *
- * @SuppressWarnings("PHPMD.TooManyPublicMethods")
- * @internal
- */
 class BatchReaderConnection implements Connection
 {
     /**
@@ -44,16 +38,6 @@ class BatchReaderConnection implements Connection
     public function select(): Select
     {
         return $this->connection->select();
-    }
-
-    public function selectIn(string $field, int $count): Select
-    {
-        return $this->connection->selectIn($field, $count);
-    }
-
-    public function selectRange(string $field): Select
-    {
-        return $this->connection->selectRange($field);
     }
 
     public function prepareSelect(Select $query): Statement

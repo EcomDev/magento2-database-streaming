@@ -17,6 +17,8 @@ namespace EcomDev\DatabaseStreaming\BatchUpdater\Reader;
 use Closure;
 use EcomDev\DatabaseStreaming\Exception\ActiveReaderException;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
+use EcomDev\DatabaseStreaming\SqlGenerator\IdentifierQuoter;
+use EcomDev\DatabaseStreaming\SqlGenerator\SelectIn;
 use EcomDev\DatabaseStreaming\Testing\ConnectionEvent;
 use EcomDev\DatabaseStreaming\Testing\FakeCommandResult;
 use EcomDev\DatabaseStreaming\Testing\FakeConnection;
@@ -67,17 +69,13 @@ class BatchReaderTest extends TestCase
     }
 
     #[Test]
-    public function delegatesSelectSelectInAndSelectRangeBuilders(): void
+    public function delegatesSelectBuilder(): void
     {
         $readerConnection = $this->createReaderConnection(FakeConnection::new($this->objectManager));
 
         $selectSql = (string)$readerConnection->select()->from('products')->assemble();
-        $selectInSql = (string)$readerConnection->selectIn('entity_id', 2)->from('products')->assemble();
-        $selectRangeSql = (string)$readerConnection->selectRange('entity_id')->from('products')->assemble();
 
         $this->assertStringContainsString('SELECT', $selectSql);
-        $this->assertStringContainsString('`entity_id` IN(?,?)', $selectInSql);
-        $this->assertStringContainsString('`entity_id` BETWEEN ? AND ?', $selectRangeSql);
     }
 
     #[Test]
@@ -129,7 +127,11 @@ class BatchReaderTest extends TestCase
     {
         $readerConnection = $this->readerReturning(['entity_id', 'sku'], [[1, 'alpha'], [2, 'beta']]);
         $statement = $readerConnection->prepareSelect(
-            $readerConnection->selectIn('entity_id', 3)->from('products', ['entity_id', 'sku'])
+            (new SelectIn(new IdentifierQuoter()))->apply(
+                $readerConnection->select()->from('products', ['entity_id', 'sku']),
+                'entity_id',
+                3
+            )
         )->withPadding(3);
 
         $result = $statement->executeQuery([1, 2]);

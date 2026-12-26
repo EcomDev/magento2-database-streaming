@@ -17,8 +17,6 @@ namespace EcomDev\DatabaseStreaming\Connection;
 use EcomDev\DatabaseStreaming\Connection;
 use EcomDev\DatabaseStreaming\ConnectionPool;
 use EcomDev\DatabaseStreaming\Exception\ConnectionReleasedException;
-use EcomDev\DatabaseStreaming\Exception\InvalidPlaceholderCountException;
-use EcomDev\DatabaseStreaming\SqlGenerator\IdentifierQuoter;
 use EcomDev\DatabaseStreaming\Statement;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Adapter\Pdo\Mysql;
@@ -40,7 +38,6 @@ class MagentoConnection implements Connection
         private readonly ConnectionPool $connectionPool,
         private readonly ResourceConnection $resourceConnection,
         private readonly PdoFactory $pdoFactory,
-        private readonly IdentifierQuoter $identifierQuoter,
         private readonly string $connectionName,
         private ?Mysql $adapter
     ) {
@@ -50,34 +47,6 @@ class MagentoConnection implements Connection
     public function select(): Select
     {
         return $this->requireAdapter()->select();
-    }
-
-    public function selectIn(string $field, int $count): Select
-    {
-        InvalidPlaceholderCountException::assertPositive($count);
-
-        $select = $this->select();
-        $select->where(
-            sprintf(
-                '%s IN(%s)',
-                $this->identifierQuoter->quoteIdentifier($field),
-                rtrim(str_repeat('?,', $count), ',')
-            ),
-            type: Select::TYPE_CONDITION
-        );
-
-        return $select;
-    }
-
-    public function selectRange(string $field): Select
-    {
-        $select = $this->select();
-        $select->where(
-            sprintf('%s BETWEEN ? AND ?', $this->identifierQuoter->quoteIdentifier($field)),
-            type: Select::TYPE_CONDITION
-        );
-
-        return $select;
     }
 
     public function prepareSelect(Select $query): Statement

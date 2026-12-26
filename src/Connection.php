@@ -20,10 +20,6 @@ interface Connection
 {
     public function select(): Select;
 
-    public function selectIn(string $field, int $count): Select;
-
-    public function selectRange(string $field): Select;
-
     public function prepareSelect(Select $query): Statement;
 
     public function prepare(string $sql): Statement;

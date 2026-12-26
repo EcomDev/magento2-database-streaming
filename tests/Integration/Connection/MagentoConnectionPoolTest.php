@@ -20,7 +20,6 @@ use EcomDev\DatabaseStreaming\ConnectionPoolBuilder;
 use EcomDev\DatabaseStreaming\Exception\ActiveReaderException;
 use EcomDev\DatabaseStreaming\Exception\ConnectionConfigurationNotFoundException;
 use EcomDev\DatabaseStreaming\Exception\ConnectionReleasedException;
-use EcomDev\DatabaseStreaming\Exception\InvalidPlaceholderCountException;
 use EcomDev\DatabaseStreaming\Exception\InvalidPoolCapacityException;
 use EcomDev\DatabaseStreaming\Exception\OpenTransactionException;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
@@ -176,16 +175,6 @@ class MagentoConnectionPoolTest extends TestCase
         $this->expectExceptionObject(ConnectionReleasedException::alreadyReleased());
 
         $connection->select();
-    }
-
-    #[Test]
-    public function rejectsNonPositiveSelectInCount(): void
-    {
-        $connection = $this->createPool()->acquire();
-
-        $this->expectExceptionObject(InvalidPlaceholderCountException::forIn(0));
-
-        $connection->selectIn('entity_id', 0);
     }
 
     #[Test]
