@@ -15,22 +15,33 @@ declare(strict_types=1);
 namespace EcomDev\DatabaseStreaming\BatchUpdater\Reader;
 
 use Closure;
+use EcomDev\DatabaseStreaming\Connection;
+use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPool;
+use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPoolBuilder;
 use EcomDev\DatabaseStreaming\Exception\ActiveReaderException;
+use EcomDev\DatabaseStreaming\Exception\StatementPaddingException;
+use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
-use EcomDev\DatabaseStreaming\SqlGenerator\IdentifierQuoter;
 use EcomDev\DatabaseStreaming\SqlGenerator\SelectIn;
-use EcomDev\DatabaseStreaming\Testing\ConnectionEvent;
-use EcomDev\DatabaseStreaming\Testing\FakeCommandResult;
-use EcomDev\DatabaseStreaming\Testing\FakeConnection;
-use EcomDev\DatabaseStreaming\Testing\FakeQueryResult;
+use EcomDev\Magento2TestEssentials\DatabaseUtility;
 use EcomDev\Magento2TestEssentials\ObjectManager;
+use EcomDev\Magento2TestEssentials\ObjectManager\DatabaseConfiguration;
+use EcomDev\TestContainers\MagentoData\DbContainer;
+use Magento\Framework\App\ResourceConnection;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
-use RuntimeException;
 
+#[Group('slow')]
 class BatchReaderTest extends TestCase
 {
+    private static ?DbContainer $container = null;
+
     private ObjectManager $objectManager;
+
+    private DatabaseUtility $database;
+
+    private MagentoConnectionPool $pool;
 
     /**
      * Recorded read lifecycle hook invocations
@@ -41,9 +52,28 @@ class BatchReaderTest extends TestCase
 
     private ?Closure $afterSuccess = null;
 
+    public static function setUpBeforeClass(): void
+    {
+        self::$container = DatabaseContainerFactory::createWithSchema();
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        self::$container = null;
+    }
+
     protected function setUp(): void
     {
-        $this->objectManager = ObjectManager::new()->withConfiguration(StreamingConfiguration::new());
+        $this->objectManager = ObjectManager::new()->withConfiguration(
+            DatabaseConfiguration::new(DatabaseContainerFactory::deploymentConfig(self::$container)),
+            StreamingConfiguration::new()
+        );
+        $this->database = DatabaseUtility::create($this->objectManager);
+        $this->objectManager->get(ResourceConnection::class)
+            ->getConnection()
+            ->truncateTable('ecomdev_data_streaming_entity');
+
+        $this->pool = $this->objectManager->create(MagentoConnectionPoolBuilder::class)->build();
         $this->lifecycle = [];
     }
 
@@ -59,76 +89,86 @@ class BatchReaderTest extends TestCase
     #[Test]
     public function delegatesTableName(): void
     {
-        $readerConnection = $this->createReaderConnection(
-            FakeConnection::new($this->objectManager)->withTablePrefix('pref_')
-        );
+        $readerConnection = $this->createReaderConnection();
 
-        $tableName = $readerConnection->tableName('products');
+        $tableName = $readerConnection->tableName('ecomdev_data_streaming_entity');
 
-        $this->assertSame('pref_products', $tableName);
+        $this->assertSame('ecomdev_data_streaming_entity', $tableName);
     }
 
     #[Test]
     public function delegatesSelectBuilder(): void
     {
-        $readerConnection = $this->createReaderConnection(FakeConnection::new($this->objectManager));
+        $readerConnection = $this->createReaderConnection();
 
-        $selectSql = (string)$readerConnection->select()->from('products')->assemble();
+        $selectSql = (string)$readerConnection->select()->from('ecomdev_data_streaming_entity')->assemble();
 
-        $this->assertStringContainsString('SELECT', $selectSql);
+        $this->assertStringContainsString('ecomdev_data_streaming_entity', $selectSql);
     }
 
     #[Test]
     public function delegatesBeginTransactionAndCommit(): void
     {
-        $innerConnection = FakeConnection::new($this->objectManager);
-        $readerConnection = $this->createReaderConnection($innerConnection);
+        $readerConnection = $this->createReaderConnection();
+        $insert = $readerConnection->prepare(
+            'INSERT INTO ecomdev_data_streaming_entity (entity_id, sku) VALUES (?, ?)'
+        );
 
         $readerConnection->beginTransaction();
         $inTransactionBeforeCommit = $readerConnection->isInTransaction();
+        $insert->executeCommand([1, 'committed']);
         $readerConnection->commit();
 
         $this->assertTrue($inTransactionBeforeCommit);
         $this->assertFalse($readerConnection->isInTransaction());
-        $this->assertEquals([ConnectionEvent::begin(), ConnectionEvent::commit()], $innerConnection->events());
+        $this->assertEquals([[1, 'committed']], $this->entityRows());
     }
 
     #[Test]
     public function delegatesBeginTransactionAndRollback(): void
     {
-        $innerConnection = FakeConnection::new($this->objectManager);
-        $readerConnection = $this->createReaderConnection($innerConnection);
+        $readerConnection = $this->createReaderConnection();
+        $insert = $readerConnection->prepare(
+            'INSERT INTO ecomdev_data_streaming_entity (entity_id, sku) VALUES (?, ?)'
+        );
 
         $readerConnection->beginTransaction();
+        $insert->executeCommand([1, 'rolled-back']);
         $readerConnection->rollback();
 
         $this->assertFalse($readerConnection->isInTransaction());
-        $this->assertEquals([ConnectionEvent::begin(), ConnectionEvent::rollback()], $innerConnection->events());
+        $this->assertSame([], $this->entityRows());
     }
 
     #[Test]
     public function executesCommandsWithoutInvokingReadLifecycleHooks(): void
     {
-        $innerConnection = FakeConnection::new($this->objectManager)
-            ->onCommand(static fn (): FakeCommandResult => FakeCommandResult::new()->withAffectedRows(2));
-        $readerConnection = $this->createReaderConnection($innerConnection);
-        $statement = $readerConnection->prepare('DELETE FROM products WHERE entity_id IN (?, ?)');
+        $this->seedEntities([[1, 'alpha'], [2, 'beta'], [3, 'gamma']]);
+        $readerConnection = $this->createReaderConnection();
+        $statement = $readerConnection->prepare(
+            'DELETE FROM ecomdev_data_streaming_entity WHERE entity_id IN (?, ?)'
+        );
 
         $result = $statement->executeCommand([1, 2]);
-        $paddedResult = $statement->withPadding(2)->executeCommand([1]);
+        $paddedResult = $statement->withPadding(2)->executeCommand([3]);
 
         $this->assertSame(2, $result->affectedRows());
-        $this->assertSame(2, $paddedResult->affectedRows());
+        $this->assertSame(1, $paddedResult->affectedRows());
         $this->assertSame([], $this->lifecycle);
+        $this->assertSame([], $this->entityRows());
     }
 
     #[Test]
     public function fetchesRowsAndInvokesLifecycleHooksOnExhaustion(): void
     {
-        $readerConnection = $this->readerReturning(['entity_id', 'sku'], [[1, 'alpha'], [2, 'beta']]);
+        $this->seedEntities([[1, 'alpha'], [2, 'beta'], [3, 'gamma']]);
+        $readerConnection = $this->createReaderConnection();
+        $selectIn = $this->objectManager->get(SelectIn::class);
         $statement = $readerConnection->prepareSelect(
-            (new SelectIn(new IdentifierQuoter()))->apply(
-                $readerConnection->select()->from('products', ['entity_id', 'sku']),
+            $selectIn->apply(
+                $readerConnection->select()
+                    ->from('ecomdev_data_streaming_entity', ['entity_id', 'sku'])
+                    ->order('entity_id ASC'),
                 'entity_id',
                 3
             )
@@ -145,10 +185,38 @@ class BatchReaderTest extends TestCase
     }
 
     #[Test]
+    public function fetchesAssocRowsAndInvokesLifecycleHooksOnExhaustion(): void
+    {
+        $this->seedEntities([[1, 'alpha'], [2, 'beta']]);
+        $readerConnection = $this->createReaderConnection();
+        $statement = $readerConnection->prepare(
+            'SELECT entity_id, sku FROM ecomdev_data_streaming_entity ORDER BY entity_id ASC'
+        );
+
+        $result = $statement->executeQuery();
+        $rows = [];
+        while (($row = $result->fetchAssoc()) !== false) {
+            $rows[] = $row;
+        }
+
+        $this->assertSame(
+            [
+                ['entity_id' => 1, 'sku' => 'alpha'],
+                ['entity_id' => 2, 'sku' => 'beta'],
+            ],
+            $rows
+        );
+        $this->assertSame(['before', 'after'], $this->lifecycle);
+    }
+
+    #[Test]
     public function returnsFalseOnAllFetchMethodsAfterResultIsExhausted(): void
     {
-        $readerConnection = $this->readerReturning(['entity_id', 'sku'], [[1, 'alpha']]);
-        $result = $readerConnection->prepare('SELECT entity_id, sku FROM products')->executeQuery();
+        $this->seedEntities([[1, 'alpha']]);
+        $readerConnection = $this->createReaderConnection();
+        $result = $readerConnection->prepare(
+            'SELECT entity_id, sku FROM ecomdev_data_streaming_entity ORDER BY entity_id ASC'
+        )->executeQuery();
         $result->fetchRow();
         $result->fetchRow();
 
@@ -164,8 +232,11 @@ class BatchReaderTest extends TestCase
     #[Test]
     public function fetchesColumnValuesAndInvokesLifecycleHooksOnExhaustion(): void
     {
-        $readerConnection = $this->readerReturning(['entity_id', 'sku'], [[1, 'alpha'], [2, 'beta']]);
-        $statement = $readerConnection->prepare('SELECT entity_id, sku FROM products');
+        $this->seedEntities([[1, 'alpha'], [2, 'beta']]);
+        $readerConnection = $this->createReaderConnection();
+        $statement = $readerConnection->prepare(
+            'SELECT entity_id, sku FROM ecomdev_data_streaming_entity ORDER BY entity_id ASC'
+        );
 
         $result = $statement->executeQuery();
         $skus = [];
@@ -180,28 +251,27 @@ class BatchReaderTest extends TestCase
     #[Test]
     public function invokesAfterReadWhenQueryExecutionThrows(): void
     {
-        $innerConnection = FakeConnection::new($this->objectManager)->onQuery(
-            static function (): FakeQueryResult {
-                throw new RuntimeException('query error');
-            }
-        );
-        $readerConnection = $this->createReaderConnection($innerConnection);
-        $statement = $readerConnection->prepare('SELECT 1');
+        $readerConnection = $this->createReaderConnection();
+        $statement = $readerConnection->prepare(
+            'SELECT entity_id FROM ecomdev_data_streaming_entity WHERE entity_id IN (?, ?)'
+        )->withPadding(2);
 
         $this->afterSuccess = function (): void {
             $this->assertSame(['before', 'after'], $this->lifecycle);
         };
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('query error');
+        $this->expectExceptionObject(StatementPaddingException::tooManyParameters(2, 3));
 
-        $statement->executeQuery();
+        $statement->executeQuery([1, 2, 3]);
     }
 
     #[Test]
     public function rejectsChangingPaddingWhileReaderQueryResultIsActive(): void
     {
-        $readerConnection = $this->readerReturning(['entity_id'], [[1]]);
-        $statement = $readerConnection->prepare('SELECT entity_id FROM products WHERE entity_id IN (?, ?)');
+        $this->seedEntities([[1, 'alpha']]);
+        $readerConnection = $this->createReaderConnection();
+        $statement = $readerConnection->prepare(
+            'SELECT entity_id FROM ecomdev_data_streaming_entity WHERE entity_id IN (?, ?)'
+        );
         $result = $statement->executeQuery([1, 2]);
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
@@ -212,8 +282,9 @@ class BatchReaderTest extends TestCase
     #[Test]
     public function rejectsExecutingQueryWhileReaderQueryResultIsActive(): void
     {
-        $readerConnection = $this->readerReturning(['entity_id'], [[1]]);
-        $statement = $readerConnection->prepare('SELECT entity_id FROM products');
+        $this->seedEntities([[1, 'alpha']]);
+        $readerConnection = $this->createReaderConnection();
+        $statement = $readerConnection->prepare('SELECT entity_id FROM ecomdev_data_streaming_entity');
         $result = $statement->executeQuery();
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
@@ -224,8 +295,9 @@ class BatchReaderTest extends TestCase
     #[Test]
     public function rejectsExecutingCommandWhileReaderQueryResultIsActive(): void
     {
-        $readerConnection = $this->readerReturning(['entity_id'], [[1]]);
-        $statement = $readerConnection->prepare('SELECT entity_id FROM products');
+        $this->seedEntities([[1, 'alpha']]);
+        $readerConnection = $this->createReaderConnection();
+        $statement = $readerConnection->prepare('SELECT entity_id FROM ecomdev_data_streaming_entity');
         $result = $statement->executeQuery();
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
@@ -233,34 +305,44 @@ class BatchReaderTest extends TestCase
         $statement->executeCommand();
     }
 
-    /**
-     * Creates a BatchReaderConnection backed by a FakeConnection returning the given rows
-     *
-     * @param list<string> $header
-     * @param list<list<scalar|null>> $rows
-     */
-    private function readerReturning(array $header, array $rows): BatchReaderConnection
-    {
-        return $this->createReaderConnection(
-            FakeConnection::new($this->objectManager)->onQuery(
-                static fn (): FakeQueryResult => FakeQueryResult::new()->withHeader($header)->withRows($rows)
-            )
-        );
-    }
-
-    /**
-     * Creates a BatchReaderConnection recording before/after read lifecycle hooks
-     */
-    private function createReaderConnection(FakeConnection $innerConnection): BatchReaderConnection
+    private function createReaderConnection(): Connection
     {
         return $this->objectManager->create(BatchReaderFactory::class)->createConnection(
-            $innerConnection,
+            $this->pool->acquire(),
             function (): void {
                 $this->lifecycle[] = 'before';
             },
             function (): void {
                 $this->lifecycle[] = 'after';
             }
+        );
+    }
+
+    /**
+     * Inserts entity fixtures into ecomdev_data_streaming_entity
+     *
+     * @param list<array{int, string}> $rows
+     */
+    private function seedEntities(array $rows): void
+    {
+        $this->database->populateTable(
+            'ecomdev_data_streaming_entity',
+            ['entity_id', 'sku'],
+            $rows
+        );
+    }
+
+    /**
+     * Fetches ordered entity rows from ecomdev_data_streaming_entity
+     *
+     * @return list<list<mixed>>
+     */
+    private function entityRows(): array
+    {
+        return $this->database->tableData(
+            'ecomdev_data_streaming_entity',
+            ['entity_id', 'sku'],
+            order: ['entity_id ASC']
         );
     }
 }

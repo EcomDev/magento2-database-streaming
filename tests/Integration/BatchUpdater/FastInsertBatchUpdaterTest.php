@@ -15,15 +15,15 @@ declare(strict_types=1);
 namespace EcomDev\DatabaseStreaming\Integration\BatchUpdater;
 
 use Closure;
+use EcomDev\DatabaseStreaming\BatchUpdater;
+use EcomDev\DatabaseStreaming\BatchUpdater\DefaultBatchUpdater;
+use EcomDev\DatabaseStreaming\BatchUpdater\FastInsertBatchUpdater;
 use EcomDev\DatabaseStreaming\BatchUpdaterBuilder;
 use EcomDev\DatabaseStreaming\Connection;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPool;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPoolBuilder;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
-use EcomDev\DatabaseStreaming\Testing\ConnectionEvent;
-use EcomDev\DatabaseStreaming\Testing\FakeConnection;
-use EcomDev\DatabaseStreaming\Testing\FakeConnectionPool;
 use EcomDev\Magento2TestEssentials\DatabaseUtility;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\DatabaseConfiguration;
@@ -148,30 +148,88 @@ class FastInsertBatchUpdaterTest extends TestCase
     }
 
     #[Test]
-    public function restoresUniqueChecksWhenBeginTransactionThrows(): void
+    public function restoresUniqueChecksAndRollsBackWhenInnerStartThrows(): void
     {
-        $connection = FakeConnection::new($this->objectManager)->onBeginTransaction(
-            static function (): void {
-                throw new RuntimeException('begin failed');
-            }
+        $connection = $this->pool->acquire();
+        $updater = $this->objectManager->create(
+            FastInsertBatchUpdater::class,
+            [
+                'inner' => $this->createFailingInnerUpdater($connection),
+                'connection' => $connection,
+            ]
         );
-        $fakePool = FakeConnectionPool::new($this->objectManager)->withConnections($connection);
-        $updater = $this->builder->build($fakePool);
 
-        $this->afterSuccess = function () use ($connection, $fakePool): void {
-            $this->assertEquals(
-                [
-                    ConnectionEvent::command('SET unique_checks = ?')->withParameters([0]),
-                    ConnectionEvent::command('SET unique_checks = ?')->withParameters([1]),
-                ],
-                $connection->events()
-            );
-            $this->assertSame(1, $fakePool->releasedCount);
+        $this->afterSuccess = function () use ($connection): void {
+            $this->assertFalse($connection->isInTransaction());
+            $this->assertSame(1, $this->pool->idleCount());
+            $this->assertSame(1, $this->readUniqueChecksFromPool());
         };
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('begin failed');
+        $this->expectExceptionMessageIs('start failed');
 
         $updater->start();
+    }
+
+    private function createFailingInnerUpdater(Connection $connection): BatchUpdater
+    {
+        $inner = $this->objectManager->create(
+            DefaultBatchUpdater::class,
+            [
+                'tableName' => 'ecomdev_data_streaming_price_index',
+                'columns' => ['entity_id', 'website_id', 'price', 'final_price'],
+                'updateColumns' => [],
+                'batchSize' => 2,
+                'connection' => $connection,
+                'connectionPool' => $this->pool,
+            ]
+        );
+
+        return new class ($inner) implements BatchUpdater {
+            public function __construct(
+                private readonly BatchUpdater $inner
+            ) {
+            }
+
+            public function tableName(): string
+            {
+                return $this->inner->tableName();
+            }
+
+            public function start(): void
+            {
+                throw new RuntimeException('start failed');
+            }
+
+            /**
+             * Delegates streaming writes to wrapped batch updater
+             *
+             * @param iterable<list<scalar|null>> $rows
+             */
+            public function write(iterable $rows, bool $flush = true): void
+            {
+                $this->inner->write($rows, $flush);
+            }
+
+            public function flush(): void
+            {
+                $this->inner->flush();
+            }
+
+            public function readerConnection(): Connection
+            {
+                return $this->inner->readerConnection();
+            }
+
+            public function finish(): void
+            {
+                $this->inner->finish();
+            }
+
+            public function abort(): void
+            {
+                $this->inner->abort();
+            }
+        };
     }
 
     private function readUniqueChecksFromPool(): int

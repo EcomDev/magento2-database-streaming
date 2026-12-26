@@ -22,8 +22,6 @@ use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPoolBuilder;
 use EcomDev\DatabaseStreaming\Exception\InvalidBatchSizeException;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
-use EcomDev\DatabaseStreaming\Testing\FakeBatchUpdater;
-use EcomDev\DatabaseStreaming\Testing\FakeConnection;
 use EcomDev\Magento2TestEssentials\DatabaseUtility;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\DatabaseConfiguration;
@@ -186,8 +184,8 @@ class LiveUpdateBatchUpdaterTest extends TestCase
         $this->objectManager->create(
             LiveUpdateBatchUpdater::class,
             [
-                'inner' => FakeBatchUpdater::new($this->objectManager),
-                'connection' => FakeConnection::new($this->objectManager),
+                'inner' => $this->builder->build($this->pool),
+                'connection' => $this->pool->acquire(),
                 'deleteColumn' => 'entity_id',
                 'batchSize' => 0,
                 'entityIds' => [1],

@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace EcomDev\DatabaseStreaming\Integration\Connection;
 
+use EcomDev\DatabaseStreaming\BatchUpdater\Reader\BatchReaderFactory;
 use EcomDev\DatabaseStreaming\Connection;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPool;
 use EcomDev\DatabaseStreaming\ConnectionPoolBuilder;
@@ -25,7 +26,6 @@ use EcomDev\DatabaseStreaming\Exception\OpenTransactionException;
 use EcomDev\DatabaseStreaming\Integration\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
 use EcomDev\DatabaseStreaming\QueryResult;
-use EcomDev\DatabaseStreaming\Testing\FakeConnection;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\DatabaseConfiguration;
 use EcomDev\TestContainers\MagentoData\DbContainer;
@@ -157,10 +157,17 @@ class MagentoConnectionPoolTest extends TestCase
     {
         $pool = $this->createPool();
         $connection = $pool->acquire();
+        $foreign = $this->objectManager->create(BatchReaderFactory::class)->createConnection(
+            $connection,
+            static function (): void {
+            },
+            static function (): void {
+            }
+        );
 
         $pool->release($connection);
         $pool->release($connection);
-        $pool->release(FakeConnection::new($this->objectManager));
+        $pool->release($foreign);
 
         $this->assertSame(1, $pool->idleCount());
     }
