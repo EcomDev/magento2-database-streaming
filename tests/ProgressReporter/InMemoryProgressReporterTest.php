@@ -12,25 +12,32 @@
 
 declare(strict_types=1);
 
-namespace EcomDev\DatabaseStreaming\Testing;
+namespace EcomDev\DatabaseStreaming\ProgressReporter;
 
+use EcomDev\Magento2TestEssentials\ObjectManager;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-class FakeProgressReporterTest extends TestCase
+class InMemoryProgressReporterTest extends TestCase
 {
+    private InMemoryProgressReporterBuilder $builder;
+
+    protected function setUp(): void
+    {
+        $this->builder = ObjectManager::new()->create(InMemoryProgressReporterBuilder::class);
+    }
+
     #[Test]
     public function recordsInitialEmptyReportBeforeLifecycleCalls(): void
     {
-        $reporter = FakeProgressReporter::new();
-
-        $this->assertEquals(ProgressReport::new(), $reporter->report());
+        $reporter = $this->builder->build();
+        $this->assertEquals([ProgressReport::new()], $this->builder->reports());
     }
 
     #[Test]
     public function collapsesProgressUpdatesIntoCurrentStepAndInvocationCount(): void
     {
-        $reporter = FakeProgressReporter::new()->withTitle('Loading simple products');
+        $reporter = $this->builder->withTitle('Loading simple products')->build();
 
         $reporter->start(3);
         $reporter->progress(1);
@@ -39,21 +46,21 @@ class FakeProgressReporterTest extends TestCase
         $reporter->finish();
 
         $this->assertEquals(
-            ProgressReport::new()
-                ->withTitle('Loading simple products')
-                ->withTotal(3)
-                ->withProgress(3, 3)
-                ->finished(),
-            $reporter->report()
+            [
+                ProgressReport::new('Loading simple products')
+                    ->withTotal(3)
+                    ->withProgress(3, 3)
+                    ->finished()
+            ],
+            $this->builder->reports()
         );
     }
 
     #[Test]
     public function builderRecordsReportsAcrossImmutableTitleClonesInOrder(): void
     {
-        $builder = FakeProgressReporterBuilder::new();
-        $first = $builder->withTitle('Loading categories')->build();
-        $second = $builder->withTitle('Loading products')->build();
+        $first = $this->builder->withTitle('Loading categories')->build();
+        $second = $this->builder->withTitle('Loading products')->build();
 
         $first->start(2);
         $first->progress(1);
@@ -65,17 +72,15 @@ class FakeProgressReporterTest extends TestCase
 
         $this->assertEquals(
             [
-                ProgressReport::new()
-                    ->withTitle('Loading categories')
+                ProgressReport::new('Loading categories')
                     ->withTotal(2)
                     ->withProgress(2, 2)
                     ->finished(),
-                ProgressReport::new()
-                    ->withTitle('Loading products')
+                ProgressReport::new('Loading products')
                     ->withTotal(0)
                     ->finished(),
             ],
-            $builder->reports()
+            $this->builder->reports()
         );
     }
 }

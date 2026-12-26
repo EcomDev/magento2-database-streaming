@@ -12,11 +12,8 @@
 
 declare(strict_types=1);
 
-namespace EcomDev\DatabaseStreaming\Testing;
+namespace EcomDev\DatabaseStreaming\ProgressReporter;
 
-/**
- * Immutable summary value object representing progress recorded on a FakeProgressReporter
- */
 final readonly class ProgressReport
 {
     private function __construct(
@@ -28,14 +25,9 @@ final readonly class ProgressReport
     ) {
     }
 
-    public static function new(): self
+    public static function new(string $title = ''): self
     {
-        return new self();
-    }
-
-    public function withTitle(string $title): self
-    {
-        return new self($title, $this->total, $this->current, $this->invocations, $this->finished);
+        return new self($title);
     }
 
     public function withTotal(int $total): self
@@ -45,7 +37,7 @@ final readonly class ProgressReport
 
     public function withProgress(int $current, int $invocations = 1): self
     {
-        return new self($this->title, $this->total, $current, $invocations, $this->finished);
+        return new self($this->title, $this->total, $current, $this->invocations + $invocations, $this->finished);
     }
 
     public function finished(): self

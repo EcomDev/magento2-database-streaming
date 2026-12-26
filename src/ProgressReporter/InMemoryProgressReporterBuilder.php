@@ -12,54 +12,51 @@
 
 declare(strict_types=1);
 
-namespace EcomDev\DatabaseStreaming\Testing;
+namespace EcomDev\DatabaseStreaming\ProgressReporter;
 
 use ArrayObject;
 use EcomDev\DatabaseStreaming\ProgressReporter;
 use EcomDev\DatabaseStreaming\ProgressReporterBuilder;
+use Magento\Framework\ObjectManagerInterface;
 
-/**
- * In-memory fake ProgressReporterBuilder recording ProgressReport snapshots across clones
- */
-final class FakeProgressReporterBuilder implements ProgressReporterBuilder
+class InMemoryProgressReporterBuilder implements ProgressReporterBuilder
 {
     private string $title = '';
 
     /**
-     * Shared list of all FakeProgressReporter instances built from this builder or its clones
+     * Collection of created in memory reporters
      *
-     * @var ArrayObject<int, FakeProgressReporter>
+     * @var ArrayObject<int,InMemoryProgressReporter>
      */
-    private readonly ArrayObject $reporters;
+    private ArrayObject $reporters;
 
-    private function __construct()
-    {
+    public function __construct(
+        private readonly ObjectManagerInterface $objectManager,
+    ) {
         $this->reporters = new ArrayObject();
-    }
-
-    public static function new(): self
-    {
-        return new self();
     }
 
     public function withTitle(string $title): static
     {
         $builder = clone $this;
         $builder->title = $title;
-
         return $builder;
     }
 
     public function build(): ProgressReporter
     {
-        $reporter = FakeProgressReporter::new()->withTitle($this->title);
+        $reporter = $this->objectManager->create(
+            InMemoryProgressReporter::class,
+            [
+                'report' => ProgressReport::new($this->title)
+            ]
+        );
         $this->reporters->append($reporter);
-
         return $reporter;
     }
 
     /**
-     * Returns ProgressReport snapshots for all reporters built from this builder and its clones
+     * Returns ProgressReport snapshots for all reporters built from this
      *
      * @return list<ProgressReport>
      */
@@ -69,7 +66,6 @@ final class FakeProgressReporterBuilder implements ProgressReporterBuilder
         foreach ($this->reporters as $reporter) {
             $reports[] = $reporter->report();
         }
-
         return $reports;
     }
 }
