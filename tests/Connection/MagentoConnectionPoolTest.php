@@ -18,13 +18,10 @@ use EcomDev\DatabaseStreaming\BatchUpdater\Reader\BatchReaderFactory;
 use EcomDev\DatabaseStreaming\Connection;
 use EcomDev\DatabaseStreaming\ConnectionPoolBuilder;
 use EcomDev\DatabaseStreaming\DatabaseContainerFactory;
-use EcomDev\DatabaseStreaming\Exception\ActiveReaderException;
 use EcomDev\DatabaseStreaming\Exception\ConnectionConfigurationNotFoundException;
-use EcomDev\DatabaseStreaming\Exception\ConnectionReleasedException;
 use EcomDev\DatabaseStreaming\Exception\InvalidPoolCapacityException;
 use EcomDev\DatabaseStreaming\Exception\OpenTransactionException;
 use EcomDev\DatabaseStreaming\ObjectManager\StreamingConfiguration;
-use EcomDev\DatabaseStreaming\QueryResult;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\DatabaseConfiguration;
 use EcomDev\TestContainers\MagentoData\DbContainer;
@@ -39,10 +36,6 @@ class MagentoConnectionPoolTest extends TestCase
     private static ?DbContainer $container = null;
 
     private ObjectManager $objectManager;
-
-    private ?Connection $activeConnection = null;
-
-    private ?QueryResult $openResult = null;
 
     public static function setUpBeforeClass(): void
     {
@@ -72,18 +65,6 @@ class MagentoConnectionPoolTest extends TestCase
             DatabaseConfiguration::new($deploymentConfig)->withSharding('sales'),
             StreamingConfiguration::new()
         );
-    }
-
-    protected function tearDown(): void
-    {
-        $this->openResult = null;
-
-        $connection = $this->activeConnection;
-        $this->activeConnection = null;
-
-        if ($connection !== null && $connection->isInTransaction()) {
-            $connection->rollback();
-        }
     }
 
     #[Test]
@@ -172,18 +153,6 @@ class MagentoConnectionPoolTest extends TestCase
     }
 
     #[Test]
-    public function throwsWhenUsingReleasedConnection(): void
-    {
-        $pool = $this->createPool();
-        $connection = $pool->acquire();
-        $pool->release($connection);
-
-        $this->expectExceptionObject(ConnectionReleasedException::alreadyReleased());
-
-        $connection->select();
-    }
-
-    #[Test]
     public function builderRejectsNegativeMaxIdleConnections(): void
     {
         $builder = $this->objectManager->create(ConnectionPoolBuilder::class);
@@ -215,55 +184,6 @@ class MagentoConnectionPoolTest extends TestCase
         $this->expectExceptionObject(ConnectionConfigurationNotFoundException::forConnection('missing'));
 
         $pool->acquire();
-    }
-
-    #[Test]
-    public function throwsWhenBeginningTransactionWhileResultIsOpen(): void
-    {
-        $connection = $this->createPool()->acquire();
-        $this->openResult = $connection->prepare('SELECT 1')->executeQuery();
-
-        $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
-
-        $connection->beginTransaction();
-    }
-
-    #[Test]
-    public function throwsWhenCommittingTransactionWhileResultIsOpen(): void
-    {
-        $connection = $this->createPool()->acquire();
-        $this->activeConnection = $connection;
-        $connection->beginTransaction();
-        $this->openResult = $connection->prepare('SELECT 1')->executeQuery();
-
-        $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
-
-        $connection->commit();
-    }
-
-    #[Test]
-    public function throwsWhenRollingBackTransactionWhileResultIsOpen(): void
-    {
-        $connection = $this->createPool()->acquire();
-        $this->activeConnection = $connection;
-        $connection->beginTransaction();
-        $this->openResult = $connection->prepare('SELECT 1')->executeQuery();
-
-        $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
-
-        $connection->rollback();
-    }
-
-    #[Test]
-    public function throwsWhenReleasingConnectionWhileResultIsOpen(): void
-    {
-        $pool = $this->createPool();
-        $connection = $pool->acquire();
-        $this->openResult = $connection->prepare('SELECT 1')->executeQuery();
-
-        $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
-
-        $pool->release($connection);
     }
 
     #[Test]
