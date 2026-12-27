@@ -48,6 +48,8 @@ class PdoStatementTest extends TestCase
 
     private SelectBetween $selectBetween;
 
+    private ?QueryResult $openResult = null;
+
     public static function setUpBeforeClass(): void
     {
         self::$container = DatabaseContainerFactory::createWithSchema();
@@ -88,6 +90,7 @@ class PdoStatementTest extends TestCase
 
     protected function tearDown(): void
     {
+        $this->openResult = null;
         $this->connectionPool->release($this->connection);
     }
 
@@ -168,8 +171,8 @@ class PdoStatementTest extends TestCase
             ->from($this->connection->tableName('ecomdev_data_streaming_entity'), ['entity_id', 'sku'])
             ->order('entity_id ASC');
         $statement = $this->connection->prepareSelect($this->selectIn->apply($baseSelect, 'entity_id', 2));
-        $openResult = $statement->executeQuery([10, 20]);
-        $openResult->fetchAssoc();
+        $this->openResult = $statement->executeQuery([10, 20]);
+        $this->openResult->fetchAssoc();
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
 
@@ -185,7 +188,7 @@ class PdoStatementTest extends TestCase
         $secondStatement = $this->connection->prepare(
             'SELECT sku FROM ecomdev_data_streaming_entity ORDER BY entity_id ASC'
         );
-        $openResult = $firstStatement->executeQuery();
+        $this->openResult = $firstStatement->executeQuery();
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
 
@@ -197,7 +200,7 @@ class PdoStatementTest extends TestCase
     {
         $selectStatement = $this->connection->prepare('SELECT entity_id FROM ecomdev_data_streaming_entity');
         $deleteStatement = $this->connection->prepare('DELETE FROM ecomdev_data_streaming_entity WHERE entity_id = ?');
-        $openResult = $selectStatement->executeQuery();
+        $this->openResult = $selectStatement->executeQuery();
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
 
@@ -207,7 +210,9 @@ class PdoStatementTest extends TestCase
     #[Test]
     public function throwsWhenPreparingStatementWhileResultIsOpen(): void
     {
-        $openResult = $this->connection->prepare('SELECT entity_id FROM ecomdev_data_streaming_entity')->executeQuery();
+        $this->openResult = $this->connection
+            ->prepare('SELECT entity_id FROM ecomdev_data_streaming_entity')
+            ->executeQuery();
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
 
@@ -314,7 +319,7 @@ class PdoStatementTest extends TestCase
         $statement = $this->connection->prepare(
             'SELECT entity_id FROM ecomdev_data_streaming_entity WHERE entity_id IN (?, ?)'
         );
-        $result = $statement->executeQuery([10, 20]);
+        $this->openResult = $statement->executeQuery([10, 20]);
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
 
