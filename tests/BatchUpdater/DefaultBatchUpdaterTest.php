@@ -47,8 +47,6 @@ class DefaultBatchUpdaterTest extends TestCase
 
     private BatchUpdaterBuilder $builder;
 
-    private ?QueryResult $openResult = null;
-
     public static function setUpBeforeClass(): void
     {
         self::$container = DatabaseContainerFactory::createWithSchema();
@@ -76,11 +74,6 @@ class DefaultBatchUpdaterTest extends TestCase
             ->withColumns(['entity_id', 'website_id', 'price', 'final_price'])
             ->withBatchSize(2)
             ->withOnDuplicateUpdate(['price', 'final_price']);
-    }
-
-    protected function tearDown(): void
-    {
-        $this->openResult = null;
     }
 
     #[Test]
@@ -197,7 +190,7 @@ class DefaultBatchUpdaterTest extends TestCase
     {
         $this->seedPriceIndex([[1, 1, '10.0000', '10.0000']]);
         $updater = $this->builder->build($this->pool);
-        $this->openResult = $updater->readerConnection()
+        $openResult = $updater->readerConnection()
             ->prepare('SELECT entity_id FROM ecomdev_data_streaming_price_index')
             ->executeQuery();
 
@@ -247,7 +240,7 @@ class DefaultBatchUpdaterTest extends TestCase
     public function throwsWhenFlushCalledWhileReaderQueryIsActive(): void
     {
         $updater = $this->builder->build($this->pool);
-        $this->openResult = $updater->readerConnection()->prepare('SELECT 1')->executeQuery();
+        $openResult = $updater->readerConnection()->prepare('SELECT 1')->executeQuery();
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
 

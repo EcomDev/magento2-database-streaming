@@ -15,7 +15,6 @@ declare(strict_types=1);
 namespace EcomDev\DatabaseStreaming\SqlGenerator;
 
 use EcomDev\DatabaseStreaming\Connection;
-use EcomDev\DatabaseStreaming\ConnectionPool;
 use EcomDev\DatabaseStreaming\ConnectionPoolBuilder;
 use EcomDev\DatabaseStreaming\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\Exception\EmptyIdentifierException;
@@ -36,8 +35,6 @@ class SelectCountTest extends TestCase
     private static ?DbContainer $container = null;
 
     private SelectCount $selectCount;
-
-    private ConnectionPool $connectionPool;
 
     private Connection $connection;
 
@@ -84,13 +81,7 @@ class SelectCountTest extends TestCase
         );
 
         $this->selectCount = new SelectCount(new IdentifierQuoter());
-        $this->connectionPool = $objectManager->create(ConnectionPoolBuilder::class)->build();
-        $this->connection = $this->connectionPool->acquire();
-    }
-
-    protected function tearDown(): void
-    {
-        $this->connectionPool->release($this->connection);
+        $this->connection = $objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
     }
 
     #[Test]

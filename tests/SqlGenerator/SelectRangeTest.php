@@ -15,7 +15,6 @@ declare(strict_types=1);
 namespace EcomDev\DatabaseStreaming\SqlGenerator;
 
 use EcomDev\DatabaseStreaming\Connection;
-use EcomDev\DatabaseStreaming\ConnectionPool;
 use EcomDev\DatabaseStreaming\ConnectionPoolBuilder;
 use EcomDev\DatabaseStreaming\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\Exception\EmptyIdentifierException;
@@ -38,8 +37,6 @@ class SelectRangeTest extends TestCase
     private static ?DbContainer $container = null;
 
     private SelectRange $selectRange;
-
-    private ConnectionPool $connectionPool;
 
     private Connection $connection;
 
@@ -97,13 +94,7 @@ class SelectRangeTest extends TestCase
         );
 
         $this->selectRange = new SelectRange(new IdentifierQuoter());
-        $this->connectionPool = $objectManager->create(ConnectionPoolBuilder::class)->build();
-        $this->connection = $this->connectionPool->acquire();
-    }
-
-    protected function tearDown(): void
-    {
-        $this->connectionPool->release($this->connection);
+        $this->connection = $objectManager->create(ConnectionPoolBuilder::class)->build()->acquire();
     }
 
     #[Test]
