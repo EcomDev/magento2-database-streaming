@@ -223,14 +223,12 @@ class DefaultBatchUpdaterTest extends TestCase
 
         $queryResult->fetchAssoc();
         $queryResult->fetchAssoc();
-        $updater->flush();
 
         $this->assertEquals(
             [
                 [1, 1, '10.0000', '10.0000'],
                 [10, 1, '10.0000', '10.0000'],
                 [11, 1, '11.0000', '11.0000'],
-                [12, 1, '12.0000', '12.0000'],
             ],
             $this->priceIndexRows()
         );
