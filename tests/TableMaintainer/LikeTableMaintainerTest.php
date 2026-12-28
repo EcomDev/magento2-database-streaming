@@ -34,6 +34,8 @@ class LikeTableMaintainerTest extends TestCase
 
     private static ?DbContainer $container = null;
 
+    private static ?DbContainer $salesContainer = null;
+
     private DatabaseUtility $database;
 
     private SchemaUtility $schemaUtility;
@@ -45,25 +47,18 @@ class LikeTableMaintainerTest extends TestCase
     public static function setUpBeforeClass(): void
     {
         self::$container = DatabaseContainerFactory::createWithSchema();
+        self::$salesContainer = DatabaseContainerFactory::createWithSchema();
     }
 
     public static function tearDownAfterClass(): void
     {
         self::$container = null;
+        self::$salesContainer = null;
     }
 
     protected function setUp(): void
     {
-        $settings = self::$container->getConnectionSettings();
-        $deploymentConfig = DatabaseContainerFactory::deploymentConfig(self::$container)
-            ->withDatabaseConnection(
-                $settings->host,
-                $settings->user,
-                $settings->password,
-                $settings->database,
-                'sales'
-            )
-            ->withResourceConnection('sales', 'sales');
+        $deploymentConfig = DatabaseContainerFactory::shardedDeploymentConfig(self::$container, self::$salesContainer);
         $objectManager = ObjectManager::new()->withConfiguration(
             DatabaseConfiguration::new($deploymentConfig)->withSharding('sales'),
             StreamingConfiguration::new()
@@ -165,6 +160,7 @@ class LikeTableMaintainerTest extends TestCase
         $maintainer = $this->builder->withConnectionName('sales')->build();
         $temporaryTable = $maintainer->createTableLike('ecomdev_data_streaming_price_index');
 
-        $this->assertTrue($this->database->isTableExists($temporaryTable));
+        $this->assertTrue($this->database->isTableExists($temporaryTable, 'sales'));
+        $this->assertFalse($this->database->isTableExists($temporaryTable));
     }
 }

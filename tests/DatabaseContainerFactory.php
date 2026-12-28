@@ -23,11 +23,16 @@ use EcomDev\TestContainers\MagentoData\DbContainerBuilder;
 
 final readonly class DatabaseContainerFactory
 {
-    public static function createWithSchema(): DbContainer
+    public static function create(): DbContainer
     {
-        $container = DbContainerBuilder::mysql()
+        return DbContainerBuilder::mysql()
             ->withMagentoVersion('2.4.9')
             ->build();
+    }
+
+    public static function createWithSchema(): DbContainer
+    {
+        $container = self::create();
 
         SchemaUtility::create(
             ObjectManager::new()->withConfiguration(
@@ -48,5 +53,23 @@ final readonly class DatabaseContainerFactory
             $settings->password,
             $settings->database
         );
+    }
+
+    public static function shardedDeploymentConfig(
+        DbContainer $defaultContainer,
+        DbContainer $shardContainer,
+        string $connectionName = 'sales'
+    ): DeploymentConfig {
+        $shardSettings = $shardContainer->getConnectionSettings();
+
+        return self::deploymentConfig($defaultContainer)
+            ->withDatabaseConnection(
+                $shardSettings->host,
+                $shardSettings->user,
+                $shardSettings->password,
+                $shardSettings->database,
+                $connectionName
+            )
+            ->withResourceConnection($connectionName, $connectionName);
     }
 }

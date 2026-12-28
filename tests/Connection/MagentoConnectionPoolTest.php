@@ -35,30 +35,25 @@ class MagentoConnectionPoolTest extends TestCase
 {
     private static ?DbContainer $container = null;
 
+    private static ?DbContainer $salesContainer = null;
+
     private ObjectManager $objectManager;
 
     public static function setUpBeforeClass(): void
     {
         self::$container = DatabaseContainerFactory::createWithSchema();
+        self::$salesContainer = DatabaseContainerFactory::create();
     }
 
     public static function tearDownAfterClass(): void
     {
         self::$container = null;
+        self::$salesContainer = null;
     }
 
     protected function setUp(): void
     {
-        $settings = self::$container->getConnectionSettings();
-        $deploymentConfig = DatabaseContainerFactory::deploymentConfig(self::$container)
-            ->withDatabaseConnection(
-                $settings->host,
-                $settings->user,
-                $settings->password,
-                $settings->database,
-                'sales'
-            )
-            ->withResourceConnection('sales', 'sales')
+        $deploymentConfig = DatabaseContainerFactory::shardedDeploymentConfig(self::$container, self::$salesContainer)
             ->withResourceConnection('missing', 'missing');
 
         $this->objectManager = ObjectManager::new()->withConfiguration(
@@ -111,14 +106,14 @@ class MagentoConnectionPoolTest extends TestCase
         $salesPool = $this->createPool(connectionName: 'sales', maxIdleConnections: 2);
         $defaultConnection = $defaultPool->acquire();
         $salesConnection = $salesPool->acquire();
-        $defaultId = $this->connectionId($defaultConnection);
-        $salesId = $this->connectionId($salesConnection);
+        $defaultHostname = $this->hostname($defaultConnection);
+        $salesHostname = $this->hostname($salesConnection);
 
         unset($defaultConnection, $salesConnection);
 
         $this->assertSame(1, $defaultPool->idleCount());
         $this->assertSame(1, $salesPool->idleCount());
-        $this->assertNotSame($defaultId, $salesId);
+        $this->assertNotSame($defaultHostname, $salesHostname);
     }
 
     #[Test]
@@ -189,22 +184,30 @@ class MagentoConnectionPoolTest extends TestCase
     #[Test]
     public function builderCreatesIsolatedPoolConfiguredWithConnectionNameAndMaxIdleConnections(): void
     {
+        $defaultConnection = $this->createPool(connectionName: 'default')->acquire();
         $pool = $this->objectManager->create(ConnectionPoolBuilder::class)
             ->withConnectionName('sales')
             ->withMaxIdleConnections(1)
             ->build();
         $first = $pool->acquire();
-        $firstId = $this->connectionId($first);
-        unset($first);
+        $second = $pool->acquire();
+        $defaultHostname = $this->hostname($defaultConnection);
+        $salesHostname = $this->hostname($first);
 
-        $reused = $pool->acquire();
+        unset($first, $second);
 
-        $this->assertSame($firstId, $this->connectionId($reused));
+        $this->assertNotSame($defaultHostname, $salesHostname);
+        $this->assertSame(1, $pool->idleCount());
     }
 
     private function connectionId(Connection $connection): int
     {
         return (int)$connection->prepare('SELECT CONNECTION_ID()')->executeQuery()->fetch();
+    }
+
+    private function hostname(Connection $connection): string
+    {
+        return (string)$connection->prepare('SELECT @@hostname')->executeQuery()->fetch();
     }
 
     private function createPool(string $connectionName = 'default', int $maxIdleConnections = 10): MagentoConnectionPool

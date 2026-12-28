@@ -35,6 +35,8 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
 {
     private static ?DbContainer $container = null;
 
+    private static ?DbContainer $salesContainer = null;
+
     private DatabaseUtility $database;
 
     private SchemaUtility $schemaUtility;
@@ -46,26 +48,19 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
     public static function setUpBeforeClass(): void
     {
         self::$container = DatabaseContainerFactory::createWithSchema();
+        self::$salesContainer = DatabaseContainerFactory::create();
     }
 
     public static function tearDownAfterClass(): void
     {
         self::$container = null;
+        self::$salesContainer = null;
     }
 
     protected function setUp(): void
     {
         $declarativeXml = (string)file_get_contents(__DIR__ . '/../fixtures/declarative_schema.xml');
-        $settings = self::$container->getConnectionSettings();
-        $deploymentConfig = DatabaseContainerFactory::deploymentConfig(self::$container)
-            ->withDatabaseConnection(
-                $settings->host,
-                $settings->user,
-                $settings->password,
-                $settings->database,
-                'sales'
-            )
-            ->withResourceConnection('sales', 'sales');
+        $deploymentConfig = DatabaseContainerFactory::shardedDeploymentConfig(self::$container, self::$salesContainer);
 
         $objectManager = ObjectManager::new()
             ->withObject(FileResolverInterface::class, new FileContentResolver([$declarativeXml]))
@@ -141,7 +136,8 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
         $maintainer = $this->builder->withConnectionName('sales')->build();
         $temporaryTable = $maintainer->createTableLike('ecomdev_data_streaming_decl_index');
 
-        $this->assertTrue($this->database->isTableExists($temporaryTable));
+        $this->assertTrue($this->database->isTableExists($temporaryTable, 'sales'));
+        $this->assertFalse($this->database->isTableExists($temporaryTable));
     }
 
     #[Test]
