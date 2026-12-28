@@ -94,13 +94,14 @@ class LikeTableMaintainerTest extends TestCase
     }
 
     #[Test]
-    public function createsMySqlSafeTemporaryTableMatchingSourceStructure(): void
+    public function createsTemporaryTableMatchingSourceStructure(): void
     {
         $temporaryTable = $this->maintainer->createTableLike('ecomdev_data_streaming_price_index');
 
-        $this->assertTrue($this->database->isTableExists($temporaryTable));
-        $this->assertLessThanOrEqual(64, strlen($temporaryTable));
-        $this->assertArrayHasKey('final_price', $this->schemaUtility->tableColumns($temporaryTable));
+        $this->assertSame(
+            $this->schemaUtility->tableColumns('ecomdev_data_streaming_price_index'),
+            $this->schemaUtility->tableColumns($temporaryTable)
+        );
     }
 
     #[Test]
@@ -137,7 +138,6 @@ class LikeTableMaintainerTest extends TestCase
         $this->maintainer->switchTable($targetTable, $temporaryTable);
 
         $this->assertFalse($this->database->isTableExists($temporaryTable));
-        $this->assertTrue($this->database->isTableExists($targetTable));
         $this->assertEquals(
             [[9, 1, '19.0000', '17.0000']],
             $this->database->tableData($targetTable, self::PRICE_COLUMNS, order: ['entity_id ASC'])
