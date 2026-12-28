@@ -202,6 +202,7 @@ class LiveUpdateBatchUpdaterTest extends TestCase
             $this->assertEquals(self::INITIAL_ROWS, $this->priceIndexRows());
         };
         $this->expectException(PDOException::class);
+        $this->expectExceptionMessageMatches('/Unknown column.*non_existent_column/');
 
         $updater->start();
     }

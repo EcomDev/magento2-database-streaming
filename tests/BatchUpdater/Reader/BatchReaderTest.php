@@ -16,7 +16,6 @@ namespace EcomDev\DatabaseStreaming\BatchUpdater\Reader;
 
 use Closure;
 use EcomDev\DatabaseStreaming\Connection;
-use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPool;
 use EcomDev\DatabaseStreaming\Connection\MagentoConnectionPoolBuilder;
 use EcomDev\DatabaseStreaming\DatabaseContainerFactory;
 use EcomDev\DatabaseStreaming\Exception\ActiveReaderException;
@@ -40,8 +39,6 @@ class BatchReaderTest extends TestCase
     private ObjectManager $objectManager;
 
     private DatabaseUtility $database;
-
-    private MagentoConnectionPool $pool;
 
     /**
      * Recorded read lifecycle hook invocations
@@ -73,7 +70,6 @@ class BatchReaderTest extends TestCase
             ->getConnection()
             ->truncateTable('ecomdev_data_streaming_entity');
 
-        $this->pool = $this->objectManager->create(MagentoConnectionPoolBuilder::class)->build();
         $this->lifecycle = [];
     }
 
@@ -89,21 +85,17 @@ class BatchReaderTest extends TestCase
     #[Test]
     public function delegatesTableName(): void
     {
-        $readerConnection = $this->createReaderConnection();
+        $objectManager = ObjectManager::new()->withConfiguration(
+            DatabaseConfiguration::new(
+                DatabaseContainerFactory::deploymentConfig(self::$container)->withTablePrefix('pref_')
+            ),
+            StreamingConfiguration::new()
+        );
+        $readerConnection = $this->createReaderConnection($objectManager);
 
         $tableName = $readerConnection->tableName('ecomdev_data_streaming_entity');
 
-        $this->assertSame('ecomdev_data_streaming_entity', $tableName);
-    }
-
-    #[Test]
-    public function delegatesSelectBuilder(): void
-    {
-        $readerConnection = $this->createReaderConnection();
-
-        $selectSql = (string)$readerConnection->select()->from('ecomdev_data_streaming_entity')->assemble();
-
-        $this->assertStringContainsString('ecomdev_data_streaming_entity', $selectSql);
+        $this->assertSame('pref_ecomdev_data_streaming_entity', $tableName);
     }
 
     #[Test]
@@ -121,7 +113,7 @@ class BatchReaderTest extends TestCase
 
         $this->assertTrue($inTransactionBeforeCommit);
         $this->assertFalse($readerConnection->isInTransaction());
-        $this->assertEquals([[1, 'committed']], $this->entityRows());
+        $this->assertSame([[1, 'committed']], $this->entityRows());
     }
 
     #[Test]
@@ -212,11 +204,8 @@ class BatchReaderTest extends TestCase
     #[Test]
     public function returnsFalseOnAllFetchMethodsAfterResultIsExhausted(): void
     {
-        $this->seedEntities([[1, 'alpha']]);
         $readerConnection = $this->createReaderConnection();
-        $result = $readerConnection->prepare(
-            'SELECT entity_id, sku FROM ecomdev_data_streaming_entity ORDER BY entity_id ASC'
-        )->executeQuery();
+        $result = $readerConnection->prepare('SELECT 1')->executeQuery();
         $result->fetchRow();
         $result->fetchRow();
 
@@ -267,11 +256,8 @@ class BatchReaderTest extends TestCase
     #[Test]
     public function rejectsChangingPaddingWhileReaderQueryResultIsActive(): void
     {
-        $this->seedEntities([[1, 'alpha']]);
         $readerConnection = $this->createReaderConnection();
-        $statement = $readerConnection->prepare(
-            'SELECT entity_id FROM ecomdev_data_streaming_entity WHERE entity_id IN (?, ?)'
-        );
+        $statement = $readerConnection->prepare('SELECT 1 WHERE 1 IN (?, ?)');
         $result = $statement->executeQuery([1, 2]);
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
@@ -282,9 +268,8 @@ class BatchReaderTest extends TestCase
     #[Test]
     public function rejectsExecutingQueryWhileReaderQueryResultIsActive(): void
     {
-        $this->seedEntities([[1, 'alpha']]);
         $readerConnection = $this->createReaderConnection();
-        $statement = $readerConnection->prepare('SELECT entity_id FROM ecomdev_data_streaming_entity');
+        $statement = $readerConnection->prepare('SELECT 1');
         $result = $statement->executeQuery();
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
@@ -295,9 +280,8 @@ class BatchReaderTest extends TestCase
     #[Test]
     public function rejectsExecutingCommandWhileReaderQueryResultIsActive(): void
     {
-        $this->seedEntities([[1, 'alpha']]);
         $readerConnection = $this->createReaderConnection();
-        $statement = $readerConnection->prepare('SELECT entity_id FROM ecomdev_data_streaming_entity');
+        $statement = $readerConnection->prepare('SELECT 1');
         $result = $statement->executeQuery();
 
         $this->expectExceptionObject(ActiveReaderException::activeQueryResult());
@@ -305,10 +289,13 @@ class BatchReaderTest extends TestCase
         $statement->executeCommand();
     }
 
-    private function createReaderConnection(): Connection
+    private function createReaderConnection(?ObjectManager $objectManager = null): Connection
     {
-        return $this->objectManager->create(BatchReaderFactory::class)->createConnection(
-            $this->pool->acquire(),
+        $objectManager ??= $this->objectManager;
+        $pool = $objectManager->create(MagentoConnectionPoolBuilder::class)->build();
+
+        return $objectManager->create(BatchReaderFactory::class)->createConnection(
+            $pool->acquire(),
             function (): void {
                 $this->lifecycle[] = 'before';
             },

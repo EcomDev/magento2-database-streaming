@@ -125,9 +125,23 @@ class ConsoleProgressReporterTest extends TestCase
     }
 
     #[Test]
-    public function ignoresProgressAndFinishCallsBeforeStartOrAfterFinish(): void
+    public function ignoresProgressAndFinishCallsBeforeStart(): void
     {
         $reporter = $this->configuredBuilder->build();
+
+        $reporter->progress(1);
+        $reporter->finish();
+
+        $this->assertSame('', $this->output->fetch());
+    }
+
+    #[Test]
+    public function ignoresProgressAndFinishCallsAfterFinish(): void
+    {
+        $reporter = $this->configuredBuilder->build();
+        $reporter->start(2);
+        $reporter->finish();
+        $this->output->fetch();
 
         $reporter->progress(1);
         $reporter->finish();

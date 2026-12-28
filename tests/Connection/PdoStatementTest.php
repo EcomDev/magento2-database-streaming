@@ -92,7 +92,7 @@ class PdoStatementTest extends TestCase
         $result = $insert->executeCommand(['sku-alpha', 'simple']);
 
         $this->assertSame(1, $result->affectedRows());
-        $this->assertNotNull($result->lastInsertId());
+        $this->assertSame(41, $result->lastInsertId());
     }
 
     #[Test]
