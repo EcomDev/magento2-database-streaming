@@ -23,6 +23,8 @@ use EcomDev\DatabaseStreaming\SqlGenerator\DeleteIn;
 use EcomDev\DatabaseStreaming\SqlGenerator\InsertOnDuplicate;
 use EcomDev\DatabaseStreaming\SqlGenerator\SelectBetween;
 use EcomDev\DatabaseStreaming\SqlGenerator\SelectIn;
+use EcomDev\DatabaseStreaming\StreamQuery\PaddedSelectStreamQueryFactory;
+use EcomDev\DatabaseStreaming\StreamQuery\SelectStreamQueryFactory;
 use EcomDev\DatabaseStreaming\TableMaintainer\TableOperations;
 use EcomDev\Magento2TestEssentials\ObjectManager;
 use EcomDev\Magento2TestEssentials\ObjectManager\Configuration;
@@ -59,6 +61,8 @@ final readonly class StreamingConfiguration implements Configuration
             ->withAutowire(InsertOnDuplicate::class)
             ->withAutowire(SelectBetween::class)
             ->withAutowire(SelectIn::class)
+            ->withAutowire(SelectStreamQueryFactory::class)
+            ->withAutowire(PaddedSelectStreamQueryFactory::class)
             ->withAutowire(TableOperations::class);
     }
 }
