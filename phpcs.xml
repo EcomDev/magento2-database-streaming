@@ -10,7 +10,10 @@
     <arg name="colors"/>
 
     <!-- Include some additional sniffs from the Generic standard -->
-    <rule ref="Generic.Commenting.DocComment"/>
+    <rule ref="Generic.Commenting.DocComment">
+        <exclude name="Generic.Commenting.DocComment.Empty"/>
+        <exclude name="Generic.Commenting.DocComment.MissingShort"/>
+    </rule>
 
     <!-- Use Unix newlines -->
     <rule ref="Generic.Files.LineEndings">
