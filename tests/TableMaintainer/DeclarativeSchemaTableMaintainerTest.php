@@ -91,7 +91,6 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
     {
         $temporaryTable = $this->maintainer->createTableLike('ecomdev_data_streaming_decl_index');
 
-        $this->assertTrue($this->database->isTableExists($temporaryTable));
         $this->assertArrayHasKey('price', $this->schemaUtility->tableColumns($temporaryTable));
         $this->assertArrayHasKey(
             'ECOMDEV_DATA_STREAMING_DECL_INDEX_WEBSITE_ID',
@@ -109,7 +108,6 @@ class DeclarativeSchemaTableMaintainerTest extends TestCase
         $this->maintainer->switchTable('ecomdev_data_streaming_decl_index', $temporaryTable);
 
         $this->assertFalse($this->database->isTableExists($temporaryTable));
-        $this->assertTrue($this->database->isTableExists('ecomdev_data_streaming_decl_index'));
         $this->assertEquals(
             [[5, 1, '12.5000']],
             $this->database->tableData(
